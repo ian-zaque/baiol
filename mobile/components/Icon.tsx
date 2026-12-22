@@ -15,6 +15,7 @@ const ICONS = {
   show: { ios: 'eye', android: 'visibility', web: 'visibility' },
   hide: { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' },
   check: { ios: 'checkmark', android: 'check', web: 'check' },
+  settings: { ios: 'gearshape', android: 'settings', web: 'settings' },
 } as const;
 
 export type IconName = keyof typeof ICONS;

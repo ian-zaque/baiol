@@ -24,7 +24,12 @@ import {
   useTheme,
 } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
-import { groceryTypes, placeholders } from '@/lib/catalog';
+import { groceryTypes } from '@/lib/catalog';
+import {
+  groceryTypeName,
+  translateError,
+  useI18n,
+} from '@/lib/i18n';
 import { sortItemsByChecked } from '@/lib/item-order';
 import { formatPrice, maskPrice, parsePrice } from '@/lib/money';
 import { GroceryType, ItemValues, PublicItem, PublicList } from '@/lib/types';
@@ -33,7 +38,7 @@ type ListRow =
   | { kind: 'header'; id: string; title: string }
   | { kind: 'item'; item: PublicItem };
 
-function rowsFor(items: PublicItem[], grouped: boolean): ListRow[] {
+function rowsFor(items: PublicItem[], grouped: boolean, noType: string): ListRow[] {
   if (!grouped) {
     return sortItemsByChecked(items).map((item) => ({ kind: 'item', item }));
   }
@@ -47,7 +52,7 @@ function rowsFor(items: PublicItem[], grouped: boolean): ListRow[] {
     const id = type?.id ?? 'none';
     const bucket = buckets.get(id) ?? {
       id,
-      title: type?.name ?? 'No type',
+      title: groceryTypeName(type?.code, type?.name) || noType,
       sort: type?.sort_order ?? 10_000,
       items: [],
     };
@@ -90,6 +95,7 @@ export function ListEditor({
 }) {
   const theme = useTheme();
   const { columns, content } = useLayout();
+  const { t } = useI18n();
   const [editingItem, setEditingItem] = useState<PublicItem | null>(null);
   const [itemToDelete, setItemToDelete] = useState<PublicItem | null>(null);
   const [creating, setCreating] = useState(false);
@@ -118,7 +124,7 @@ export function ListEditor({
       });
       await queryClient.invalidateQueries({ queryKey });
     } catch (error) {
-      showAlert('Could not update item', (error as Error).message);
+      showAlert(t('couldNotUpdateItem'), translateError((error as Error).message));
     }
   }
 
@@ -128,7 +134,7 @@ export function ListEditor({
       await deleteItem.mutateAsync(itemToDelete.id);
       setItemToDelete(null);
     } catch (error) {
-      showAlert('Could not remove item', (error as Error).message);
+      showAlert(t('couldNotRemoveItem'), translateError((error as Error).message));
     }
   }
 
@@ -143,10 +149,10 @@ export function ListEditor({
   if (listQuery.error || !listQuery.data) {
     return (
       <Screen variant="form">
-        <Title>List unavailable</Title>
+        <Title>{t('listUnavailable')}</Title>
         <Body>
-          {(listQuery.error as Error | undefined)?.message ??
-            'This list could not be opened.'}
+          {translateError((listQuery.error as Error | undefined)?.message) ||
+            t('listCouldNotOpen')}
         </Body>
       </Screen>
     );
@@ -156,7 +162,7 @@ export function ListEditor({
   const itemCount = list.items.length;
   const currency = list.currency;
   const totalValue = list.items.reduce((sum, item) => sum + Number(item.price || 0), 0);
-  const rows = rowsFor(list.items, grouped);
+  const rows = rowsFor(list.items, grouped, t('noType'));
   const itemColumns = grouped ? 1 : columns;
   const itemGap = 12;
   const itemWidth = grouped ? content : (content - itemGap * (itemColumns - 1)) / itemColumns;
@@ -170,8 +176,8 @@ export function ListEditor({
         {list.description ? <Body>{list.description}</Body> : null}
         <PeopleBar presence={presence} selfId={selfId} />
         <View style={{ flexDirection: 'row', gap: 12, marginBottom: 20 }}>
-          <Stat label="Items" value={String(itemCount)} />
-          <Stat label="Total" value={formatPrice(totalValue, currency)} />
+          <Stat label={t('items')} value={String(itemCount)} />
+          <Stat label={t('total')} value={formatPrice(totalValue, currency)} />
         </View>
         <View
           style={{
@@ -182,11 +188,11 @@ export function ListEditor({
             marginBottom: 18,
           }}>
           {readOnly ? null : (
-            <PrimaryButton label="Add item" block={false} onPress={() => setCreating(true)} />
+            <PrimaryButton label={t('addItem')} block={false} onPress={() => setCreating(true)} />
           )}
           {onRename && !readOnly ? (
             <Chip
-              label="Rename list"
+              label={t('renameList')}
               onPress={() => {
                 setRenameValue(list.name);
                 setRenaming(true);
@@ -194,13 +200,13 @@ export function ListEditor({
             />
           ) : null}
           <Chip
-            label={grouped ? 'Show as one list' : 'Group by type'}
+            label={grouped ? t('showAsOneList') : t('groupByType')}
             active={grouped}
             onPress={() => setGrouped((current) => !current)}
           />
         </View>
         {rows.length === 0 ? (
-          <Body>{placeholders.emptyItems}</Body>
+          <Body>{t('emptyItems')}</Body>
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: grouped ? 8 : itemGap }}>
             {rows.map((row) => {
@@ -242,7 +248,7 @@ export function ListEditor({
       <ItemModal
         key={creating ? 'create-item' : 'create-item-closed'}
         visible={creating}
-        title="Add item"
+        title={t('addItem')}
         currency={currency}
         types={groceryTypes}
         onClose={() => setCreating(false)}
@@ -253,9 +259,9 @@ export function ListEditor({
         }}
       />
       <Sheet visible={Boolean(itemToDelete)} onClose={() => setItemToDelete(null)}>
-        <Text style={{ fontSize: 24, fontWeight: '800', color: theme.text }}>Delete item</Text>
+        <Text style={{ fontSize: 24, fontWeight: '800', color: theme.text }}>{t('deleteItem')}</Text>
         <Text style={{ color: theme.muted, marginTop: 8, marginBottom: 16, fontSize: 16 }}>
-          Remove {itemToDelete?.name} from this list?
+          {t('removeItemMessage', { name: itemToDelete?.name ?? '' })}
         </Text>
         <Pressable
           onPress={() => void confirmDelete()}
@@ -272,16 +278,16 @@ export function ListEditor({
           ) : (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Icon name="delete" color={theme.onTint} size={18} />
-              <Text style={{ color: theme.onTint, fontWeight: '800' }}>Delete</Text>
+              <Text style={{ color: theme.onTint, fontWeight: '800' }}>{t('delete')}</Text>
             </View>
           )}
         </Pressable>
-        <GhostButton label="Cancel" onPress={() => setItemToDelete(null)} />
+        <GhostButton label={t('cancel')} onPress={() => setItemToDelete(null)} />
       </Sheet>
       <ItemModal
         key={editingItem?.id ?? 'edit-item-closed'}
         visible={Boolean(editingItem)}
-        title="Update item"
+        title={t('updateItem')}
         currency={currency}
         types={groceryTypes}
         item={editingItem ?? undefined}
@@ -294,25 +300,27 @@ export function ListEditor({
         }}
       />
       <Sheet visible={renaming} onClose={() => setRenaming(false)}>
-        <Title>Rename list</Title>
+        <Title>{t('renameList')}</Title>
         <TextField
-          label="Name"
+          label={t('name')}
           value={renameValue}
           onChangeText={setRenameValue}
           autoCapitalize="sentences"
-          placeholder={placeholders.listName}
+          placeholder={t('placeholderListName')}
         />
         <PrimaryButton
-          label="Save name"
+          label={t('saveName')}
           onPress={() => {
             if (!onRename || !renameValue.trim()) return;
             void onRename(renameValue.trim())
               .then(() => queryClient.invalidateQueries({ queryKey }))
               .then(() => setRenaming(false))
-              .catch((error: Error) => showAlert('Could not rename list', error.message));
+              .catch((error: Error) =>
+                showAlert(t('couldNotRenameList'), translateError(error.message)),
+              );
           }}
         />
-        <GhostButton label="Cancel" onPress={() => setRenaming(false)} />
+        <GhostButton label={t('cancel')} onPress={() => setRenaming(false)} />
       </Sheet>
     </Screen>
   );
@@ -353,8 +361,15 @@ function ItemRow({
   onDelete: () => void;
 }) {
   const theme = useTheme();
+  const { t } = useI18n();
   const checked = Boolean(item.checked);
-  const meta = [item.amount, showType ? item.grocery_type?.name : null, item.description]
+  const meta = [
+    item.amount,
+    showType && item.grocery_type
+      ? groceryTypeName(item.grocery_type.code, item.grocery_type.name)
+      : null,
+    item.description,
+  ]
     .filter(Boolean)
     .join(' · ');
 
@@ -376,7 +391,9 @@ function ItemRow({
         disabled={readOnly}
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
-        accessibilityLabel={checked ? `Mark ${item.name} as still needed` : `Mark ${item.name} as bought`}
+        accessibilityLabel={
+          checked ? t('markStillNeeded', { name: item.name }) : t('markBought', { name: item.name })
+        }
         hitSlop={8}
         style={{
           width: 28,
@@ -413,8 +430,18 @@ function ItemRow({
       </View>
       {readOnly ? null : (
         <>
-          <IconButton name="edit" label={`Edit ${item.name}`} color={theme.text} onPress={onEdit} />
-          <IconButton name="delete" label={`Delete ${item.name}`} color={theme.danger} onPress={onDelete} />
+          <IconButton
+            name="edit"
+            label={t('editNamed', { name: item.name })}
+            color={theme.text}
+            onPress={onEdit}
+          />
+          <IconButton
+            name="delete"
+            label={t('deleteNamed', { name: item.name })}
+            color={theme.danger}
+            onPress={onDelete}
+          />
         </>
       )}
     </View>
@@ -439,6 +466,7 @@ function ItemModal({
   onSave: (values: ItemValues) => Promise<void>;
 }) {
   const { height } = useLayout();
+  const { t } = useI18n();
   const [name, setName] = useState(item?.name ?? '');
   const [description, setDescription] = useState(item?.description ?? '');
   const [amount, setAmount] = useState(item?.amount ?? '');
@@ -450,7 +478,7 @@ function ItemModal({
 
   async function submit() {
     if (!name.trim()) {
-      showAlert('Name required');
+      showAlert(t('nameRequired'));
       return;
     }
     try {
@@ -463,7 +491,7 @@ function ItemModal({
         grocery_type_code: groceryTypeCode,
       });
     } catch (error) {
-      showAlert('Could not save item', (error as Error).message);
+      showAlert(t('couldNotSaveItem'), translateError((error as Error).message));
     } finally {
       setSaving(false);
     }
@@ -474,42 +502,45 @@ function ItemModal({
       <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: height * 0.72 }}>
         <Title>{title}</Title>
         <TextField
-          label="Name"
+          label={t('name')}
           value={name}
           onChangeText={setName}
           autoCapitalize="sentences"
-          placeholder={placeholders.itemName}
+          placeholder={t('placeholderItemName')}
         />
         <SelectField
-          label="Type"
+          label={t('type')}
           value={groceryTypeCode}
           onChange={setGroceryTypeCode}
-          emptyLabel="No type"
-          options={types.map((type) => ({ value: type.code, label: type.name }))}
+          emptyLabel={t('noType')}
+          options={types.map((type) => ({
+            value: type.code,
+            label: groceryTypeName(type.code, type.name),
+          }))}
         />
         <TextField
-          label="Description"
+          label={t('description')}
           value={description}
           onChangeText={setDescription}
           autoCapitalize="sentences"
-          placeholder={placeholders.itemDescription}
+          placeholder={t('placeholderItemDescription')}
           multiline
         />
         <TextField
-          label="Amount"
+          label={t('amount')}
           value={amount}
           onChangeText={setAmount}
-          placeholder={placeholders.itemAmount}
+          placeholder={t('placeholderItemAmount')}
         />
         <TextField
-          label="Price"
+          label={t('price')}
           value={price}
           onChangeText={(value) => setPrice(maskPrice(value, currency))}
           keyboardType="decimal-pad"
           placeholder={formatPrice(0, currency)}
         />
-        <PrimaryButton label="Save" onPress={() => void submit()} loading={saving} />
-        <GhostButton label="Cancel" onPress={onClose} />
+        <PrimaryButton label={t('save')} onPress={() => void submit()} loading={saving} />
+        <GhostButton label={t('cancel')} onPress={onClose} />
       </ScrollView>
     </Sheet>
   );

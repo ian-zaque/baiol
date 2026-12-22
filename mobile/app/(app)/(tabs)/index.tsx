@@ -5,7 +5,7 @@ import { useLayout } from '@/components/layout';
 import { Body, PrimaryButton, Screen, Title, useTheme } from '@/components/ui';
 import { FadeFill } from '@/components/FadeFill';
 import { coverColors } from '@/constants/Colors';
-import { placeholders } from '@/lib/catalog';
+import { itemCountLabel, useI18n } from '@/lib/i18n';
 import { listHostLists } from '@/lib/local-store';
 import { PublicList } from '@/lib/types';
 
@@ -13,6 +13,7 @@ export default function ListsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { compact, columns, content } = useLayout();
+  const { t } = useI18n();
   const lists = useQuery({
     queryKey: ['lists'],
     queryFn: listHostLists,
@@ -30,20 +31,22 @@ export default function ListsScreen() {
             marginBottom: 8,
           }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: theme.muted, fontWeight: '700', marginBottom: 6 }}>Baiol Library</Text>
-            <Title>Your lists</Title>
+            <Text style={{ color: theme.muted, fontWeight: '700', marginBottom: 6 }}>
+              {t('libraryEyebrow')}
+            </Text>
+            <Title>{t('yourLists')}</Title>
           </View>
           <PrimaryButton
-            label="New list"
+            label={t('newList')}
             block={false}
             onPress={() => router.push('/(app)/list/new')}
           />
         </View>
-        <Body>{placeholders.libraryBlurb}</Body>
+        <Body>{t('libraryBlurb')}</Body>
         {lists.isLoading ? (
           <ActivityIndicator color={theme.tint} style={{ marginTop: 24 }} />
         ) : (lists.data ?? []).length === 0 ? (
-          <Body>{placeholders.emptyLists}</Body>
+          <Body>{t('emptyLists')}</Body>
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
             {(lists.data ?? []).map((list) => (
@@ -84,7 +87,7 @@ function ListCard({ list }: { list: PublicList }) {
             {list.name}
           </Text>
           <Text numberOfLines={1} style={{ color: theme.muted, marginTop: 4 }}>
-            {count} items
+            {itemCountLabel(count)}
           </Text>
         </View>
       </Pressable>
@@ -104,7 +107,7 @@ function ListCard({ list }: { list: PublicList }) {
         {list.name}
       </Text>
       <Text numberOfLines={2} style={{ color: theme.muted, marginTop: 4, minHeight: 40 }}>
-        {list.description || `${count} items`}
+        {list.description || itemCountLabel(count)}
       </Text>
     </Pressable>
   );

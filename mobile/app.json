@@ -50,6 +50,15 @@
             ]
           }
         }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": ["en", "pt", "es"],
+            "android": ["en", "pt", "es"]
+          }
+        }
       ]
     ],
     "experiments": {

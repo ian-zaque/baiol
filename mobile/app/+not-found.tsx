@@ -1,15 +1,17 @@
 import { Link, Stack } from 'expo-router';
 import { StyleSheet } from 'react-native';
 import { Text, View } from '@/components/Themed';
+import { useI18n } from '@/lib/i18n';
 
 export default function NotFoundScreen() {
+  const { t } = useI18n();
   return (
     <>
-      <Stack.Screen options={{ title: 'Not found' }} />
+      <Stack.Screen options={{ title: t('notFound') }} />
       <View style={styles.container}>
-        <Text style={styles.title}>This screen does not exist.</Text>
+        <Text style={styles.title}>{t('screenDoesNotExist')}</Text>
         <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home</Text>
+          <Text style={styles.linkText}>{t('goHome')}</Text>
         </Link>
       </View>
     </>

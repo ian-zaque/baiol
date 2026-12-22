@@ -2,6 +2,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FadeFill } from '@/components/FadeFill';
 import { useTheme } from '@/components/ui';
 import { coverColors } from '@/constants/Colors';
+import { translatePresenceName, useI18n } from '@/lib/i18n';
 import { PresenceUser } from '@/lib/types';
 
 export function PeopleBar({
@@ -12,6 +13,7 @@ export function PeopleBar({
   selfId?: string | null;
 }) {
   const theme = useTheme();
+  const { t } = useI18n();
   const online = presence.filter((user) => user.display_name.trim());
   const others = online.filter((user) => user.id !== selfId);
   const me = online.find((user) => user.id === selfId);
@@ -20,22 +22,24 @@ export function PeopleBar({
     <View style={styles.wrap}>
       <Text style={[styles.label, { color: theme.text }]}>
         {others.length === 0
-          ? 'No one else is here'
+          ? t('noOneElse')
           : others.length === 1
-            ? '1 other person is here'
-            : `${others.length} other people are here`}
+            ? t('oneOtherPerson')
+            : t('otherPeople', { count: others.length })}
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {me ? <Avatar name={me.display_name} label="You" self /> : null}
+        {me ? (
+          <Avatar name={translatePresenceName(me.display_name)} label={t('you')} self />
+        ) : null}
         {others.map((user) => (
-          <Avatar key={user.id} name={user.display_name} />
+          <Avatar key={user.id} name={translatePresenceName(user.display_name)} />
         ))}
         {others.length === 0 && !me ? (
-          <Text style={[styles.empty, { color: theme.muted }]}>You are the only one in this list.</Text>
+          <Text style={[styles.empty, { color: theme.muted }]}>{t('onlyYou')}</Text>
         ) : null}
       </ScrollView>
       {others.length === 0 && me ? (
-        <Text style={[styles.empty, { color: theme.muted }]}>You are the only one in this list.</Text>
+        <Text style={[styles.empty, { color: theme.muted }]}>{t('onlyYou')}</Text>
       ) : null}
     </View>
   );

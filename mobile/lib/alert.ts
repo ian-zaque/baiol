@@ -1,4 +1,5 @@
 import { Alert, Platform } from 'react-native';
+import { t } from '@/lib/i18n/translate';
 
 export function showAlert(title: string, message?: string) {
   if (Platform.OS === 'web') {
@@ -19,7 +20,7 @@ export function confirmAction(
     return;
   }
   Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
+    { text: t('cancel'), style: 'cancel' },
     { text: confirmLabel, style: 'destructive', onPress: onConfirm },
   ]);
 }

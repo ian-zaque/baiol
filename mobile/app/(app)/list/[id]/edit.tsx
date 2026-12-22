@@ -5,8 +5,8 @@ import { ActivityIndicator, ScrollView } from 'react-native';
 import { CurrencyField } from '@/components/CurrencyField';
 import { GhostButton, Screen, TextField, Title, useTheme } from '@/components/ui';
 import { confirmAction, showAlert } from '@/lib/alert';
-import { placeholders } from '@/lib/catalog';
 import { hostDeleteList, hostUpdateList } from '@/lib/host-actions';
+import { translateError, useI18n } from '@/lib/i18n';
 import { getHostList } from '@/lib/local-store';
 import { asParam } from '@/lib/params';
 import { PublicList } from '@/lib/types';
@@ -35,6 +35,7 @@ export default function EditListScreen() {
 function EditListForm({ id, list }: { id: string; list: PublicList }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { t } = useI18n();
   const [name, setName] = useState(list.name);
   const [description, setDescription] = useState(list.description);
   const [currency, setCurrency] = useState<string | null>(list.currency ?? 'BRL');
@@ -55,44 +56,46 @@ function EditListForm({ id, list }: { id: string; list: PublicList }) {
         await queryClient.invalidateQueries({ queryKey: ['list', id] });
         await queryClient.invalidateQueries({ queryKey: ['lists'] });
       })
-      .catch((error: Error) => showAlert('Could not update list', error.message));
-  }, [currency, description, id, name, queryClient]);
+      .catch((error: Error) => showAlert(t('couldNotUpdateList'), translateError(error.message)));
+  }, [currency, description, id, name, queryClient, t]);
 
   return (
     <Screen variant="form">
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        <Title>Edit list</Title>
+        <Title>{t('editList')}</Title>
         <TextField
-          label="Name"
+          label={t('name')}
           value={name}
           onChangeText={setName}
-          placeholder={placeholders.listName}
+          placeholder={t('placeholderListName')}
           autoCapitalize="sentences"
         />
         <TextField
-          label="Description"
+          label={t('description')}
           value={description}
           onChangeText={setDescription}
-          placeholder={placeholders.listDescription}
+          placeholder={t('placeholderListDescription')}
           autoCapitalize="sentences"
           multiline
         />
         <CurrencyField value={currency} onChange={setCurrency} />
         <GhostButton
           danger
-          label="Delete list"
+          label={t('deleteList')}
           onPress={() =>
             confirmAction(
-              'Delete list',
-              'Guests will see that this list was deleted.',
-              'Delete',
+              t('deleteList'),
+              t('deleteListMessage'),
+              t('delete'),
               () => {
                 void hostDeleteList(id)
                   .then(async () => {
                     await queryClient.invalidateQueries({ queryKey: ['lists'] });
                     router.replace('/(app)/(tabs)');
                   })
-                  .catch((error: Error) => showAlert('Could not delete list', error.message));
+                  .catch((error: Error) =>
+                    showAlert(t('couldNotDeleteList'), translateError(error.message)),
+                  );
               },
             )
           }

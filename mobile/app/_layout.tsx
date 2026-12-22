@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { LanguageGate } from '@/components/LanguageGate';
+import { LanguageProvider, useI18n } from '@/lib/i18n';
 import { bindHostQueryClient, startHostSync, stopHostSync } from '@/lib/host-sync';
 
 export { ErrorBoundary } from 'expo-router';
@@ -26,12 +28,24 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <StatusBar style="light" />
-      <Stack screenOptions={screenOptions}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="(app)" />
-        <Stack.Screen name="join/[token]" options={{ headerShown: true, title: 'Shared list' }} />
-      </Stack>
+      <LanguageProvider>
+        <StatusBar style="light" />
+        <LanguageGate>
+          <RootStack />
+        </LanguageGate>
+      </LanguageProvider>
     </QueryClientProvider>
+  );
+}
+
+function RootStack() {
+  const { t } = useI18n();
+  return (
+    <Stack screenOptions={screenOptions}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="language" />
+      <Stack.Screen name="(app)" />
+      <Stack.Screen name="join/[token]" options={{ headerShown: true, title: t('sharedList') }} />
+    </Stack>
   );
 }

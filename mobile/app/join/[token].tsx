@@ -1,11 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { IconButton } from '@/components/Icon';
+import { LanguagePicker } from '@/components/LanguagePicker';
 import { ListEditor } from '@/components/ListEditor';
-import { Body, Screen, Title, useTheme } from '@/components/ui';
+import { Body, Screen, Sheet, Title, useTheme } from '@/components/ui';
 import { api } from '@/lib/api';
-import { placeholders } from '@/lib/catalog';
+import { useI18n } from '@/lib/i18n';
 import { asParam } from '@/lib/params';
 import { ListStatus } from '@/lib/types';
 import { useSharedList } from '@/lib/use-shared-list';
@@ -16,34 +18,55 @@ export default function JoinListScreen() {
   const router = useRouter();
   const theme = useTheme();
   const queryClient = useQueryClient();
+  const { locale, setLanguage, t } = useI18n();
   const { listQuery, status, presence, selfId, canEdit } = useSharedList(token);
+  const [languageOpen, setLanguageOpen] = useState(false);
 
   return (
     <>
       <Stack.Screen
         options={{
           headerShown: true,
-          title: listQuery.data?.name ?? 'Shared list',
+          title: listQuery.data?.name ?? t('sharedList'),
           headerRight: () => (
-            <IconButton
-              name="exit"
-              label="Exit"
-              color={theme.text}
-              onPress={() => router.replace('/')}
-            />
+            <View style={{ flexDirection: 'row', marginRight: 4 }}>
+              <IconButton
+                name="settings"
+                label={t('language')}
+                color={theme.text}
+                onPress={() => setLanguageOpen(true)}
+              />
+              <IconButton
+                name="exit"
+                label={t('exit')}
+                color={theme.text}
+                onPress={() => router.replace('/')}
+              />
+            </View>
           ),
         }}
       />
+      <Sheet visible={languageOpen} onClose={() => setLanguageOpen(false)}>
+        <Title>{t('language')}</Title>
+        <Body>{t('languageSavedHint')}</Body>
+        <LanguagePicker
+          value={locale}
+          onChange={(next) => {
+            void setLanguage(next);
+            setLanguageOpen(false);
+          }}
+        />
+      </Sheet>
       <StatusBanner status={status} />
       {status === 'deleted' && !listQuery.data ? (
         <Screen variant="form">
-          <Title>List deleted</Title>
-          <Body>{placeholders.guestDeleted}</Body>
+          <Title>{t('listDeleted')}</Title>
+          <Body>{t('guestDeletedMessage')}</Body>
         </Screen>
       ) : status === 'offline' && !listQuery.data && !listQuery.isLoading ? (
         <Screen variant="form">
-          <Title>Host offline</Title>
-          <Body>{placeholders.guestOffline}</Body>
+          <Title>{t('hostOffline')}</Title>
+          <Body>{t('guestOfflineMessage')}</Body>
         </Screen>
       ) : (
         <ListEditor
@@ -80,18 +103,19 @@ export default function JoinListScreen() {
 
 function StatusBanner({ status }: { status: ListStatus }) {
   const theme = useTheme();
+  const { t } = useI18n();
   const label =
     status === 'online'
-      ? placeholders.guestOnline
+      ? t('guestOnline')
       : status === 'deleted'
-        ? placeholders.guestDeletedLabel
-        : placeholders.guestOfflineLabel;
+        ? t('guestDeleted')
+        : t('guestOffline');
   const detail =
     status === 'online'
-      ? 'The host is online. Changes save on the host device.'
+      ? t('hostOnlineDetail')
       : status === 'deleted'
-        ? placeholders.guestDeleted
-        : placeholders.guestOffline;
+        ? t('guestDeletedMessage')
+        : t('guestOfflineMessage');
   const color = status === 'online' ? theme.tint : status === 'deleted' ? theme.danger : theme.muted;
 
   return (

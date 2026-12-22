@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { Text, View } from 'react-native';
 import { FadeFill } from '@/components/FadeFill';
 import { coverColors } from '@/constants/Colors';
+import { groceryTypeName } from '@/lib/i18n/translate';
 import { GroceryType } from '@/lib/types';
 
 const TYPE_ICONS = {
@@ -35,7 +36,7 @@ export function GroceryMark({
 
   return (
     <View
-      accessibilityLabel={type ? type.name : letter}
+      accessibilityLabel={type ? groceryTypeName(type.code, type.name) : letter}
       style={{
         width: 48,
         height: 48,

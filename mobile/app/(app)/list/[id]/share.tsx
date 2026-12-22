@@ -13,8 +13,8 @@ import {
 } from '@/components/ui';
 import { confirmAction, showAlert } from '@/lib/alert';
 import { shareLinksFor } from '@/lib/api';
-import { placeholders } from '@/lib/catalog';
 import { hostRotateShare } from '@/lib/host-actions';
+import { translateError, useI18n } from '@/lib/i18n';
 import { getHostList } from '@/lib/local-store';
 import { asParam } from '@/lib/params';
 
@@ -23,6 +23,7 @@ export default function ShareListScreen() {
   const id = asParam(idParam);
   const theme = useTheme();
   const queryClient = useQueryClient();
+  const { t } = useI18n();
 
   const listQuery = useQuery({
     queryKey: ['list', id],
@@ -32,7 +33,7 @@ export default function ShareListScreen() {
 
   async function copy(value: string) {
     await Clipboard.setStringAsync(value);
-    showAlert('Copied', 'Anyone with this link can open and edit the list while this device has Baiol open.');
+    showAlert(t('copied'), t('copiedMessage'));
   }
 
   const token = listQuery.data?.shareToken ?? '';
@@ -41,18 +42,18 @@ export default function ShareListScreen() {
   return (
     <Screen variant="form">
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        <Title>Share this list</Title>
-        <Body>{placeholders.shareBlurb}</Body>
+        <Title>{t('shareThisList')}</Title>
+        <Body>{t('shareBlurb')}</Body>
         <Card>
           <Text style={{ fontWeight: '700', color: theme.muted, marginBottom: 8, fontSize: 12 }}>
-            APP LINK
+            {t('appLink')}
           </Text>
           <Text selectable style={{ color: theme.text, fontSize: 15 }}>
-            {links?.app_link || 'Loading…'}
+            {links?.app_link || t('loading')}
           </Text>
         </Card>
         <PrimaryButton
-          label="Copy link"
+          label={t('copyLink')}
           onPress={() => void copy(links?.app_link || links?.web_link || '')}
           disabled={!links}
         />
@@ -60,31 +61,33 @@ export default function ShareListScreen() {
           <>
             <Card>
               <Text style={{ fontWeight: '700', color: theme.muted, marginBottom: 8, fontSize: 12 }}>
-                WEB LINK
+                {t('webLink')}
               </Text>
               <Text selectable style={{ color: theme.text, fontSize: 15 }}>
                 {links.web_link}
               </Text>
             </Card>
-            <GhostButton label="Copy web link" onPress={() => void copy(links.web_link)} />
+            <GhostButton label={t('copyWebLink')} onPress={() => void copy(links.web_link)} />
           </>
         ) : null}
         <GhostButton
           danger
-          label="Reset link"
+          label={t('resetLink')}
           onPress={() =>
             confirmAction(
-              'Reset share link?',
-              'People with the old link will lose access.',
-              'Reset',
+              t('resetShareLink'),
+              t('resetShareLinkMessage'),
+              t('reset'),
               () => {
                 if (!id) return;
                 void hostRotateShare(id)
                   .then(async () => {
                     await queryClient.invalidateQueries({ queryKey: ['list', id] });
-                    showAlert('Link reset', 'The old link no longer works.');
+                    showAlert(t('linkReset'), t('linkResetMessage'));
                   })
-                  .catch((error: Error) => showAlert('Could not reset link', error.message));
+                  .catch((error: Error) =>
+                    showAlert(t('couldNotResetLink'), translateError(error.message)),
+                  );
               },
             )
           }

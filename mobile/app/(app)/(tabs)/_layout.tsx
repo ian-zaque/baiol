@@ -3,11 +3,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { useLayout } from '@/components/layout';
 import { useTheme } from '@/components/ui';
+import { useI18n } from '@/lib/i18n';
 
 export default function TabLayout() {
   const theme = useTheme();
   const { wide } = useLayout();
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
 
   return (
     <Tabs
@@ -29,8 +31,15 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Lists',
+          title: t('lists'),
           tabBarIcon: ({ color }) => <Icon name="lists" color={color} size={26} />,
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: t('settings'),
+          tabBarIcon: ({ color }) => <Icon name="settings" color={color} size={26} />,
         }}
       />
     </Tabs>

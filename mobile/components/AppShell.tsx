@@ -7,6 +7,7 @@ import { Logo } from '@/components/Logo';
 import { SidebarProvider, SIDEBAR_WIDTH, useLayout } from '@/components/layout';
 import { useTheme } from '@/components/ui';
 import { coverMid } from '@/constants/Colors';
+import { itemCountLabel, useI18n } from '@/lib/i18n';
 import { listHostLists } from '@/lib/local-store';
 import { PublicList } from '@/lib/types';
 
@@ -51,8 +52,10 @@ function DesktopShell({
   const theme = useTheme();
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useI18n();
   const lists = useQuery({ queryKey: ['lists'], queryFn: listHostLists });
   const rows = lists.data ?? [];
+  const settingsActive = pathname.includes('settings');
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.sidebar }}>
@@ -66,10 +69,12 @@ function DesktopShell({
         }}>
         <Logo size={32} />
       </View>
-      <View style={{ flex: 1, flexDirection: 'row', padding: GUTTER, paddingTop: 0, gap: GUTTER }}>
+      <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', padding: GUTTER, paddingTop: 0, gap: GUTTER }}>
         <View
           style={{
             width: panel,
+            flexShrink: 0,
+            minHeight: 0,
             backgroundColor: theme.background,
             borderRadius: 8,
             overflow: 'hidden',
@@ -81,11 +86,11 @@ function DesktopShell({
             <View style={{ alignItems: 'center', gap: 8, paddingBottom: 8 }}>
               <IconButton
                 name="library"
-                label="Expand sidebar"
+                label={t('expandSidebar')}
                 color={theme.text}
                 onPress={onToggle}
               />
-              <CircleButton label="New list" onPress={() => router.push('/(app)/list/new')} />
+              <CircleButton label={t('newList')} onPress={() => router.push('/(app)/list/new')} />
             </View>
           ) : (
             <View
@@ -101,13 +106,15 @@ function DesktopShell({
               <Pressable
                 onPress={() => router.push('/(app)/(tabs)')}
                 style={{ flex: 1 }}
-                accessibilityLabel="Your lists">
-                <Text style={{ color: theme.text, fontSize: 16, fontWeight: '800' }}>Your lists</Text>
+                accessibilityLabel={t('yourLists')}>
+                <Text style={{ color: theme.text, fontSize: 16, fontWeight: '800' }}>
+                  {t('yourLists')}
+                </Text>
               </Pressable>
-              <CircleButton label="New list" onPress={() => router.push('/(app)/list/new')} />
+              <CircleButton label={t('newList')} onPress={() => router.push('/(app)/list/new')} />
               <IconButton
                 name="collapse"
-                label="Collapse sidebar"
+                label={t('collapseSidebar')}
                 color={theme.text}
                 size={20}
                 onPress={onToggle}
@@ -115,7 +122,7 @@ function DesktopShell({
             </View>
           )}
           <ScrollView
-            style={{ flex: 1 }}
+            style={{ flex: 1, minHeight: 0 }}
             contentContainerStyle={{
               gap: collapsed ? 8 : 4,
               alignItems: collapsed ? 'center' : 'stretch',
@@ -125,7 +132,7 @@ function DesktopShell({
             {rows.length === 0 ? (
               collapsed ? null : (
                 <Text style={{ color: theme.muted, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 }}>
-                  {lists.isLoading ? 'Loading…' : 'No lists yet'}
+                  {lists.isLoading ? t('loading') : t('noListsYet')}
                 </Text>
               )
             ) : (
@@ -140,6 +147,25 @@ function DesktopShell({
               ))
             )}
           </ScrollView>
+          <Pressable
+            onPress={() => router.push('/(app)/(tabs)/settings')}
+            accessibilityRole="button"
+            accessibilityLabel={t('settings')}
+            style={({ hovered, pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: collapsed ? 'center' : 'flex-start',
+              gap: 12,
+              borderRadius: 6,
+              padding: collapsed ? 8 : 10,
+              marginTop: 4,
+              backgroundColor: settingsActive || hovered || pressed ? theme.elevated : 'transparent',
+            })}>
+            <Icon name="settings" color={theme.text} size={22} />
+            {collapsed ? null : (
+              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 15 }}>{t('settings')}</Text>
+            )}
+          </Pressable>
         </View>
         <View
           style={{
@@ -191,7 +217,7 @@ function ListRow({
             {list.name}
           </Text>
           <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13, marginTop: 2 }}>
-            {count} {count === 1 ? 'item' : 'items'}
+            {itemCountLabel(count)}
           </Text>
         </View>
       )}

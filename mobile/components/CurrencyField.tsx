@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Sheet, useTheme } from '@/components/ui';
-import { placeholders } from '@/lib/catalog';
+import { currencyName, useI18n } from '@/lib/i18n';
 import { CURRENCIES, currencyOf } from '@/lib/money';
 
 export function CurrencyField({
@@ -12,16 +12,17 @@ export function CurrencyField({
   onChange: (code: string | null) => void;
 }) {
   const theme = useTheme();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const selected = value ? currencyOf(value) : null;
-  const options = useMemo(() => {
+  const options = CURRENCIES.filter((currency) => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return CURRENCIES;
-    return CURRENCIES.filter((currency) =>
-      `${currency.code} ${currency.name} ${currency.symbol}`.toLowerCase().includes(needle),
-    );
-  }, [query]);
+    if (!needle) return true;
+    return `${currency.code} ${currencyName(currency.code, currency.name)} ${currency.symbol}`
+      .toLowerCase()
+      .includes(needle);
+  });
 
   function choose(code: string | null) {
     onChange(code);
@@ -32,7 +33,7 @@ export function CurrencyField({
   return (
     <View style={{ marginBottom: 16 }}>
       <Text style={{ color: theme.text, fontSize: 14, fontWeight: '700', marginBottom: 8 }}>
-        Currency
+        {t('currency')}
       </Text>
       <Pressable
         onPress={() => setOpen(true)}
@@ -43,17 +44,19 @@ export function CurrencyField({
           paddingVertical: 14,
         })}>
         <Text style={{ color: selected ? theme.text : theme.muted, fontSize: 16 }}>
-          {selected ? `${selected.name} (${selected.symbol})` : 'Optional · defaults to R$'}
+          {selected
+            ? `${currencyName(selected.code, selected.name)} (${selected.symbol})`
+            : t('currencyDefault')}
         </Text>
       </Pressable>
       <Sheet visible={open} onClose={() => setOpen(false)}>
         <Text style={{ color: theme.text, fontSize: 24, fontWeight: '800', marginBottom: 14 }}>
-          Currency
+          {t('currency')}
         </Text>
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder={placeholders.currencySearch}
+          placeholder={t('currencySearch')}
           placeholderTextColor={theme.muted}
           autoCapitalize="none"
           style={{
@@ -67,7 +70,7 @@ export function CurrencyField({
           }}
         />
         <Pressable onPress={() => choose(null)} style={{ paddingVertical: 12 }}>
-          <Text style={{ color: theme.tint, fontWeight: '800' }}>Use default (R$)</Text>
+          <Text style={{ color: theme.tint, fontWeight: '800' }}>{t('useDefaultCurrency')}</Text>
         </Pressable>
         <FlatList
           data={options}
@@ -86,7 +89,7 @@ export function CurrencyField({
                   backgroundColor: pressed || active ? theme.elevated : 'transparent',
                 })}>
                 <Text style={{ color: active ? theme.tint : theme.text, fontWeight: '700' }}>
-                  {item.symbol} · {item.name}
+                  {item.symbol} · {currencyName(item.code, item.name)}
                 </Text>
                 <Text style={{ color: theme.muted, marginTop: 2 }}>{item.code}</Text>
               </Pressable>

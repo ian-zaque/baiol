@@ -17,6 +17,7 @@ import { FadeFill } from '@/components/FadeFill';
 import { Icon } from '@/components/Icon';
 import Colors, { COVER_COLORS } from '@/constants/Colors';
 import { useLayout } from '@/components/layout';
+import { t } from '@/lib/i18n/translate';
 
 export function useTheme() {
   return Colors.dark;
@@ -146,7 +147,7 @@ export function TextField({
           <Pressable
             onPress={() => setHidden((current) => !current)}
             accessibilityRole="button"
-            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
+            accessibilityLabel={hidden ? t('showPassword') : t('hidePassword')}
             hitSlop={6}
             style={styles.fieldAction}>
             <Icon name={hidden ? 'show' : 'hide'} color={theme.muted} size={22} />
@@ -175,6 +176,8 @@ export function PrimaryButton({
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       style={({ pressed }) => [
         styles.button,
         block ? styles.buttonBlock : styles.buttonInline,
@@ -203,6 +206,8 @@ export function GhostButton({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       style={({ pressed, hovered }) => [
         styles.ghost,
         { opacity: pressed || hovered ? 0.7 : 1 },
@@ -219,7 +224,7 @@ export function SelectField({
   value,
   onChange,
   options,
-  emptyLabel = 'None',
+  emptyLabel = t('noType'),
 }: {
   label: string;
   value: string | null;

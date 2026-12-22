@@ -5,12 +5,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CurrencyField } from '@/components/CurrencyField';
 import { PrimaryButton, Screen, TextField, Title } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
-import { placeholders } from '@/lib/catalog';
 import { hostCreateList } from '@/lib/host-actions';
+import { translateError, useI18n } from '@/lib/i18n';
 
 export default function NewListScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [currency, setCurrency] = useState<string | null>(null);
@@ -18,7 +19,7 @@ export default function NewListScreen() {
 
   async function onCreate() {
     if (!name.trim()) {
-      showAlert('Name required', 'Give this list a name.');
+      showAlert(t('nameRequired'), t('giveListName'));
       return;
     }
     try {
@@ -31,7 +32,7 @@ export default function NewListScreen() {
       await queryClient.invalidateQueries({ queryKey: ['lists'] });
       router.replace(`/(app)/list/${list.id}`);
     } catch (error) {
-      showAlert('Could not create list', (error as Error).message);
+      showAlert(t('couldNotCreateList'), translateError((error as Error).message));
     } finally {
       setLoading(false);
     }
@@ -40,24 +41,24 @@ export default function NewListScreen() {
   return (
     <Screen variant="form">
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        <Title>New grocery list</Title>
+        <Title>{t('newGroceryList')}</Title>
         <TextField
-          label="Name"
+          label={t('name')}
           value={name}
           onChangeText={setName}
-          placeholder={placeholders.listName}
+          placeholder={t('placeholderListName')}
           autoCapitalize="sentences"
         />
         <TextField
-          label="Description"
+          label={t('description')}
           value={description}
           onChangeText={setDescription}
-          placeholder={placeholders.listDescription}
+          placeholder={t('placeholderListDescription')}
           autoCapitalize="sentences"
           multiline
         />
         <CurrencyField value={currency} onChange={setCurrency} />
-        <PrimaryButton label="Create list" onPress={() => void onCreate()} loading={loading} />
+        <PrimaryButton label={t('createList')} onPress={() => void onCreate()} loading={loading} />
       </ScrollView>
     </Screen>
   );
