@@ -28,7 +28,7 @@ In `api/.env`:
 - `PORT` — API listen port
 - `APP_SCHEME` — app URL scheme, matching `scheme` in `mobile/app.json`
 - `API_PUBLIC_URL` — public address of this API
-- `WEB_APP_URL` — Expo web origin
+- `WEB_APP_URL` — optional Expo web origin; browser share links open on the API at `/join/:token`
 
 In `mobile/.env`:
 
@@ -80,7 +80,7 @@ To install Baiol on iPhone or Android, or to publish it to the stores, follow [`
 ## How sharing works
 
 - The host device owns the list and auto-saves every change.
-- A guest opens `/join/:token`.
+- A guest opens `/join/:token` on the relay, or in the Baiol app.
 - The guest screen shows **Online**, **Offline**, or **Deleted**.
 - Guests can add, edit, check, and remove items, and rename the list, while the host is online.
 - Only the host can delete the list or reset the share link.
@@ -98,6 +98,6 @@ To test the running app, start the relay and open the web app (`npm run web --pr
 
 1. Create a list, add an item, reload: the list is still there.
 2. Rename the list: the new name stays after leaving the screen.
-3. Open the share link in a private window. The guest should see Online and be able to edit items and rename the list.
+3. Open the share link in a private window. The guest should see Online and be able to edit items and rename the list. The copied web link is `EXPO_PUBLIC_API_URL/join/:token`.
 4. Close the host tab. The guest should see Offline.
 5. Delete the list on the host. The guest should see Deleted.

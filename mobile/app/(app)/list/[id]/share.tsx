@@ -46,30 +46,29 @@ export default function ShareListScreen() {
         <Body>{t('shareBlurb')}</Body>
         <Card>
           <Text style={{ fontWeight: '700', color: theme.muted, marginBottom: 8, fontSize: 12 }}>
+            {t('webLink')}
+          </Text>
+          <Text selectable style={{ color: theme.text, fontSize: 15 }}>
+            {links?.web_link || t('loading')}
+          </Text>
+        </Card>
+        <PrimaryButton
+          label={t('copyLink')}
+          onPress={() => void copy(links?.web_link || '')}
+          disabled={!links}
+        />
+        <Card>
+          <Text style={{ fontWeight: '700', color: theme.muted, marginBottom: 8, fontSize: 12 }}>
             {t('appLink')}
           </Text>
           <Text selectable style={{ color: theme.text, fontSize: 15 }}>
             {links?.app_link || t('loading')}
           </Text>
         </Card>
-        <PrimaryButton
-          label={t('copyLink')}
-          onPress={() => void copy(links?.app_link || links?.web_link || '')}
-          disabled={!links}
+        <GhostButton
+          label={t('copyAppLink')}
+          onPress={() => void copy(links?.app_link || '')}
         />
-        {links?.web_link ? (
-          <>
-            <Card>
-              <Text style={{ fontWeight: '700', color: theme.muted, marginBottom: 8, fontSize: 12 }}>
-                {t('webLink')}
-              </Text>
-              <Text selectable style={{ color: theme.text, fontSize: 15 }}>
-                {links.web_link}
-              </Text>
-            </Card>
-            <GhostButton label={t('copyWebLink')} onPress={() => void copy(links.web_link)} />
-          </>
-        ) : null}
         <GhostButton
           danger
           label={t('resetLink')}

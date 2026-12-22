@@ -306,7 +306,7 @@ On the host phone:
 
 1. Open Baiol and create a list.
 2. Add an item. Close and reopen the app. The list should still be there.
-3. Tap Share and copy the link.
+3. Tap Share and copy the web link. Guests open that `https://YOUR-PUBLIC-RELAY/join/...` address in a browser.
 4. Leave Baiol open in the foreground.
 
 On a second phone or a browser:

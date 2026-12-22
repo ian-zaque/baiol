@@ -68,14 +68,10 @@ export type ShareLink = {
 
 export function shareLinksFor(token: string): ShareLink {
   const encoded = encodeURIComponent(token);
-  const webOrigin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : '';
   return {
     token,
     app_link: `baiol://join/${encoded}`,
-    web_link: webOrigin ? `${webOrigin}/join/${encoded}` : `${API_URL}/shared/${encoded}`,
+    web_link: `${API_URL}/join/${encoded}`,
   };
 }
 
