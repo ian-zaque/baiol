@@ -5,20 +5,18 @@ import { useLayout } from '@/components/layout';
 import { Body, PrimaryButton, Screen, Title, useTheme } from '@/components/ui';
 import { FadeFill } from '@/components/FadeFill';
 import { coverColors } from '@/constants/Colors';
-import { api } from '@/lib/api';
-import { useAuth } from '@/lib/auth-context';
+import { placeholders } from '@/lib/catalog';
+import { listHostLists } from '@/lib/local-store';
 import { PublicList } from '@/lib/types';
 
 export default function ListsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { compact, columns, content } = useLayout();
-  const { profile } = useAuth();
   const lists = useQuery({
     queryKey: ['lists'],
-    queryFn: api.lists,
+    queryFn: listHostLists,
   });
-  const firstName = profile?.display_name?.trim().split(/\s+/)[0];
 
   return (
     <Screen inset>
@@ -33,7 +31,7 @@ export default function ListsScreen() {
           }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: theme.muted, fontWeight: '700', marginBottom: 6 }}>Baiol Library</Text>
-            <Title>{firstName ? `Hey, ${firstName}` : 'Your lists'}</Title>
+            <Title>Your lists</Title>
           </View>
           <PrimaryButton
             label="New list"
@@ -41,11 +39,11 @@ export default function ListsScreen() {
             onPress={() => router.push('/(app)/list/new')}
           />
         </View>
-        <Body>Create a monthly list and share it. People you add will just see it in their lists.</Body>
+        <Body>{placeholders.libraryBlurb}</Body>
         {lists.isLoading ? (
           <ActivityIndicator color={theme.tint} style={{ marginTop: 24 }} />
         ) : (lists.data ?? []).length === 0 ? (
-          <Body>No lists yet. Start with this month's groceries.</Body>
+          <Body>{placeholders.emptyLists}</Body>
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
             {(lists.data ?? []).map((list) => (
@@ -67,7 +65,6 @@ function ListCard({ list }: { list: PublicList }) {
   const theme = useTheme();
   const { compact } = useLayout();
   const count = list.item_count ?? list.items.length;
-  const role = list.role === 'owner' ? 'Owner' : 'Shared';
 
   if (compact) {
     return (
@@ -87,7 +84,7 @@ function ListCard({ list }: { list: PublicList }) {
             {list.name}
           </Text>
           <Text numberOfLines={1} style={{ color: theme.muted, marginTop: 4 }}>
-            {count} items · {role}
+            {count} items
           </Text>
         </View>
       </Pressable>
@@ -107,7 +104,7 @@ function ListCard({ list }: { list: PublicList }) {
         {list.name}
       </Text>
       <Text numberOfLines={2} style={{ color: theme.muted, marginTop: 4, minHeight: 40 }}>
-        {list.description || `${count} items · ${role}`}
+        {list.description || `${count} items`}
       </Text>
     </Pressable>
   );

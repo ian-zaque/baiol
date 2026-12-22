@@ -13,7 +13,7 @@ async function bootstrap() {
       transformOptions: { enableImplicitConversion: true },
     }),
   );
-  const port = Number(app.get(ConfigService).getOrThrow<string>('PORT'));
+  const port = Number(app.get(ConfigService).get<string>('PORT') || '3000');
   if (!Number.isInteger(port) || port <= 0) {
     throw new Error('PORT must be a positive integer');
   }

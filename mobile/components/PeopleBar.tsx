@@ -2,14 +2,12 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FadeFill } from '@/components/FadeFill';
 import { useTheme } from '@/components/ui';
 import { coverColors } from '@/constants/Colors';
-import { PresenceUser, PublicMember } from '@/lib/types';
+import { PresenceUser } from '@/lib/types';
 
 export function PeopleBar({
-  members,
   presence,
   selfId,
 }: {
-  members: PublicMember[];
   presence: PresenceUser[];
   selfId?: string | null;
 }) {
@@ -38,11 +36,6 @@ export function PeopleBar({
       </ScrollView>
       {others.length === 0 && me ? (
         <Text style={[styles.empty, { color: theme.muted }]}>You are the only one in this list.</Text>
-      ) : null}
-      {members.length > 0 ? (
-        <Text style={[styles.access, { color: theme.muted }]}>
-          {members.length} with access
-        </Text>
       ) : null}
     </View>
   );
@@ -112,9 +105,5 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 6,
     textAlign: 'center',
-  },
-  access: {
-    fontSize: 12,
-    marginTop: 10,
   },
 });

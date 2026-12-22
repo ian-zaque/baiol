@@ -1,8 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -24,19 +23,11 @@ import {
   Title,
   useTheme,
 } from '@/components/ui';
-import { api } from '@/lib/api';
+import { showAlert } from '@/lib/alert';
+import { groceryTypes, placeholders } from '@/lib/catalog';
 import { sortItemsByChecked } from '@/lib/item-order';
 import { formatPrice, maskPrice, parsePrice } from '@/lib/money';
-import { GroceryType, PublicItem, PublicList } from '@/lib/types';
-
-type ItemValues = {
-  name: string;
-  description: string;
-  amount: string;
-  price: number;
-  grocery_type_id: string | null;
-  checked?: boolean;
-};
+import { GroceryType, ItemValues, PublicItem, PublicList } from '@/lib/types';
 
 type ListRow =
   | { kind: 'header'; id: string; title: string }
@@ -77,9 +68,11 @@ export function ListEditor({
   queryKey,
   presence,
   selfId,
+  readOnly = false,
   onCreateItem,
   onUpdateItem,
   onDeleteItem,
+  onRename,
 }: {
   listQuery: {
     isLoading: boolean;
@@ -89,21 +82,21 @@ export function ListEditor({
   queryKey: unknown[];
   presence: { id: string; email: string; display_name: string }[];
   selfId?: string | null;
+  readOnly?: boolean;
   onCreateItem: (values: ItemValues) => Promise<unknown>;
   onUpdateItem: (itemId: string, values: ItemValues) => Promise<unknown>;
   onDeleteItem: (itemId: string) => Promise<unknown>;
+  onRename?: (name: string) => Promise<unknown>;
 }) {
   const theme = useTheme();
   const { columns, content } = useLayout();
   const [editingItem, setEditingItem] = useState<PublicItem | null>(null);
   const [itemToDelete, setItemToDelete] = useState<PublicItem | null>(null);
   const [creating, setCreating] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
   const [grouped, setGrouped] = useState(false);
   const queryClient = useQueryClient();
-  const typesQuery = useQuery({
-    queryKey: ['grocery-types'],
-    queryFn: api.groceryTypes,
-  });
 
   const deleteItem = useMutation({
     mutationFn: onDeleteItem,
@@ -113,18 +106,19 @@ export function ListEditor({
   });
 
   async function toggleChecked(item: PublicItem) {
+    if (readOnly) return;
     try {
       await onUpdateItem(item.id, {
         name: item.name,
         description: item.description,
         amount: item.amount,
         price: Number(item.price),
-        grocery_type_id: item.grocery_type?.id ?? null,
+        grocery_type_code: item.grocery_type?.code ?? null,
         checked: !item.checked,
       });
       await queryClient.invalidateQueries({ queryKey });
     } catch (error) {
-      Alert.alert('Could not update item', (error as Error).message);
+      showAlert('Could not update item', (error as Error).message);
     }
   }
 
@@ -134,7 +128,7 @@ export function ListEditor({
       await deleteItem.mutateAsync(itemToDelete.id);
       setItemToDelete(null);
     } catch (error) {
-      Alert.alert('Could not remove item', (error as Error).message);
+      showAlert('Could not remove item', (error as Error).message);
     }
   }
 
@@ -174,7 +168,7 @@ export function ListEditor({
         contentContainerStyle={{ paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled">
         {list.description ? <Body>{list.description}</Body> : null}
-        <PeopleBar members={list.members ?? []} presence={presence} selfId={selfId} />
+        <PeopleBar presence={presence} selfId={selfId} />
         <View style={{ flexDirection: 'row', gap: 12, marginBottom: 20 }}>
           <Stat label="Items" value={String(itemCount)} />
           <Stat label="Total" value={formatPrice(totalValue, currency)} />
@@ -187,7 +181,18 @@ export function ListEditor({
             gap: 10,
             marginBottom: 18,
           }}>
-          <PrimaryButton label="Add item" block={false} onPress={() => setCreating(true)} />
+          {readOnly ? null : (
+            <PrimaryButton label="Add item" block={false} onPress={() => setCreating(true)} />
+          )}
+          {onRename && !readOnly ? (
+            <Chip
+              label="Rename list"
+              onPress={() => {
+                setRenameValue(list.name);
+                setRenaming(true);
+              }}
+            />
+          ) : null}
           <Chip
             label={grouped ? 'Show as one list' : 'Group by type'}
             active={grouped}
@@ -195,7 +200,7 @@ export function ListEditor({
           />
         </View>
         {rows.length === 0 ? (
-          <Body>No items yet. Add rice, milk, or whatever this month needs.</Body>
+          <Body>{placeholders.emptyItems}</Body>
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: grouped ? 8 : itemGap }}>
             {rows.map((row) => {
@@ -223,6 +228,7 @@ export function ListEditor({
                     item={row.item}
                     currency={currency}
                     showType={!grouped}
+                    readOnly={readOnly}
                     onToggle={() => void toggleChecked(row.item)}
                     onEdit={() => setEditingItem(row.item)}
                     onDelete={() => setItemToDelete(row.item)}
@@ -234,10 +240,11 @@ export function ListEditor({
         )}
       </ScrollView>
       <ItemModal
+        key={creating ? 'create-item' : 'create-item-closed'}
         visible={creating}
         title="Add item"
         currency={currency}
-        types={typesQuery.data ?? []}
+        types={groceryTypes}
         onClose={() => setCreating(false)}
         onSave={async (values) => {
           await onCreateItem(values);
@@ -272,10 +279,11 @@ export function ListEditor({
         <GhostButton label="Cancel" onPress={() => setItemToDelete(null)} />
       </Sheet>
       <ItemModal
+        key={editingItem?.id ?? 'edit-item-closed'}
         visible={Boolean(editingItem)}
         title="Update item"
         currency={currency}
-        types={typesQuery.data ?? []}
+        types={groceryTypes}
         item={editingItem ?? undefined}
         onClose={() => setEditingItem(null)}
         onSave={async (values) => {
@@ -285,6 +293,27 @@ export function ListEditor({
           setEditingItem(null);
         }}
       />
+      <Sheet visible={renaming} onClose={() => setRenaming(false)}>
+        <Title>Rename list</Title>
+        <TextField
+          label="Name"
+          value={renameValue}
+          onChangeText={setRenameValue}
+          autoCapitalize="sentences"
+          placeholder={placeholders.listName}
+        />
+        <PrimaryButton
+          label="Save name"
+          onPress={() => {
+            if (!onRename || !renameValue.trim()) return;
+            void onRename(renameValue.trim())
+              .then(() => queryClient.invalidateQueries({ queryKey }))
+              .then(() => setRenaming(false))
+              .catch((error: Error) => showAlert('Could not rename list', error.message));
+          }}
+        />
+        <GhostButton label="Cancel" onPress={() => setRenaming(false)} />
+      </Sheet>
     </Screen>
   );
 }
@@ -310,6 +339,7 @@ function ItemRow({
   item,
   currency,
   showType,
+  readOnly,
   onToggle,
   onEdit,
   onDelete,
@@ -317,6 +347,7 @@ function ItemRow({
   item: PublicItem;
   currency?: string;
   showType: boolean;
+  readOnly: boolean;
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -342,6 +373,7 @@ function ItemRow({
       }}>
       <Pressable
         onPress={onToggle}
+        disabled={readOnly}
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
         accessibilityLabel={checked ? `Mark ${item.name} as still needed` : `Mark ${item.name} as bought`}
@@ -379,8 +411,12 @@ function ItemRow({
           {formatPrice(Number(item.price), currency)}
         </Text>
       </View>
-      <IconButton name="edit" label={`Edit ${item.name}`} color={theme.text} onPress={onEdit} />
-      <IconButton name="delete" label={`Delete ${item.name}`} color={theme.danger} onPress={onDelete} />
+      {readOnly ? null : (
+        <>
+          <IconButton name="edit" label={`Edit ${item.name}`} color={theme.text} onPress={onEdit} />
+          <IconButton name="delete" label={`Delete ${item.name}`} color={theme.danger} onPress={onDelete} />
+        </>
+      )}
     </View>
   );
 }
@@ -403,24 +439,18 @@ function ItemModal({
   onSave: (values: ItemValues) => Promise<void>;
 }) {
   const { height } = useLayout();
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState('');
-  const [price, setPrice] = useState('');
-  const [groceryTypeId, setGroceryTypeId] = useState<string | null>(null);
+  const [name, setName] = useState(item?.name ?? '');
+  const [description, setDescription] = useState(item?.description ?? '');
+  const [amount, setAmount] = useState(item?.amount ?? '');
+  const [price, setPrice] = useState(formatPrice(item ? Number(item.price) : 0, currency));
+  const [groceryTypeCode, setGroceryTypeCode] = useState<string | null>(
+    item?.grocery_type?.code ?? null,
+  );
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setName(item?.name ?? '');
-    setDescription(item?.description ?? '');
-    setAmount(item?.amount ?? '');
-    setPrice(formatPrice(item ? Number(item.price) : 0, currency));
-    setGroceryTypeId(item?.grocery_type?.id ?? null);
-  }, [currency, item, visible]);
 
   async function submit() {
     if (!name.trim()) {
-      Alert.alert('Name required');
+      showAlert('Name required');
       return;
     }
     try {
@@ -430,10 +460,10 @@ function ItemModal({
         description: description.trim(),
         amount: amount.trim(),
         price: parsePrice(price, currency),
-        grocery_type_id: groceryTypeId,
+        grocery_type_code: groceryTypeCode,
       });
     } catch (error) {
-      Alert.alert('Could not save item', (error as Error).message);
+      showAlert('Could not save item', (error as Error).message);
     } finally {
       setSaving(false);
     }
@@ -443,26 +473,33 @@ function ItemModal({
     <Sheet visible={visible} onClose={onClose}>
       <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: height * 0.72 }}>
         <Title>{title}</Title>
-        <TextField label="Name" value={name} onChangeText={setName} autoCapitalize="sentences" />
+        <TextField
+          label="Name"
+          value={name}
+          onChangeText={setName}
+          autoCapitalize="sentences"
+          placeholder={placeholders.itemName}
+        />
         <SelectField
           label="Type"
-          value={groceryTypeId}
-          onChange={setGroceryTypeId}
+          value={groceryTypeCode}
+          onChange={setGroceryTypeCode}
           emptyLabel="No type"
-          options={types.map((type) => ({ value: type.id, label: type.name }))}
+          options={types.map((type) => ({ value: type.code, label: type.name }))}
         />
         <TextField
           label="Description"
           value={description}
           onChangeText={setDescription}
           autoCapitalize="sentences"
+          placeholder={placeholders.itemDescription}
           multiline
         />
         <TextField
           label="Amount"
           value={amount}
           onChangeText={setAmount}
-          placeholder="2 kg, 1 pack..."
+          placeholder={placeholders.itemAmount}
         />
         <TextField
           label="Price"

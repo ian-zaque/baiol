@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Sheet, useTheme } from '@/components/ui';
+import { placeholders } from '@/lib/catalog';
 import { CURRENCIES, currencyOf } from '@/lib/money';
 
 export function CurrencyField({
@@ -52,7 +53,7 @@ export function CurrencyField({
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Search currencies"
+          placeholder={placeholders.currencySearch}
           placeholderTextColor={theme.muted}
           autoCapitalize="none"
           style={{

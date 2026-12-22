@@ -1,12 +1,10 @@
-# Baiol API
+# Baiol relay
 
-NestJS API in front of Postgres. The mobile app talks to this API for accounts, lists, items, share links, and live updates. Supabase is the database adapter.
+NestJS relay in front of the host app. It stores no lists, items, or users. Guest share-link requests are forwarded to the host device while Baiol is open there.
 
 ## Setup
 
-1. Create a Supabase project.
-2. Run [`../supabase/schema.sql`](../supabase/schema.sql) in the SQL editor. On a database created from an older copy, also run any migration you have not applied yet, through [`../supabase/2026_10_03_000009_users_and_ids.sql`](../supabase/2026_10_03_000009_users_and_ids.sql).
-3. Copy `.env.example` to `.env` and fill every required variable. The process exits when one is missing.
+Copy `.env.example` to `.env`.
 
 ```bash
 npm install
@@ -15,27 +13,16 @@ npm run start:dev
 
 `GET http://localhost:3000/` returns `Hello World!` when the process is up. `GET http://localhost:3000/health` returns `{ ok: true }`.
 
-## Auth
+## Share links
 
-`POST /auth/register`, `POST /auth/login`, and `POST /auth/refresh` return `access_token` and `refresh_token`. Send `Authorization: Bearer <access token>` on REST and Socket.io (`auth.token`) for owned lists. `POST /auth/logout` revokes the refresh token.
+Guests use `GET /shared/:token` (JSON) and Socket.io with `auth.role = guest`. The host connects with `auth.role = host` and registers share tokens from local storage.
 
-Share-link guests use `GET /shared/:token` (no JWT) and Socket.io `auth.shareToken` + `auth.guestId`.
+If the host is connected, the list is **online**. If the host is gone, the list is **offline**. If the host deleted the list or reset the link, the old token is **deleted**.
 
 ## Main routes
 
-- `POST /auth/register`
-- `POST /auth/login`
-- `POST /auth/refresh`
-- `POST /auth/logout`
-- `POST /me/sync` — load the signed-in profile
-- `GET|PATCH /me`
-- `GET|POST /lists`
-- `GET|PATCH|DELETE /lists/:id` (delete is owner-only, soft delete)
-- `GET /lists/:id/share` — copyable app + web links
-- `POST /lists/:id/share/rotate` — owner-only, invalidates the old link
-- `POST|PATCH|DELETE /lists/:id/items/:itemId`
-- `GET /grocery-types`
-- `GET /lists/:id/members`
+- `GET /shared/:token/status` — `online`, `offline`, or `deleted`
 - `GET /shared/:token` — public list JSON (HTML if the client asks for it)
-- `PATCH /shared/:token`
+- `PATCH /shared/:token` — guest rename
 - `POST|PATCH|DELETE /shared/:token/items/:itemId`
+- `DELETE /shared/:token` — rejected; only the host can delete a list

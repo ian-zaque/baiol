@@ -1,14 +1,7 @@
-import { Redirect, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 import { AppShell } from '@/components/AppShell';
-import { useAuth } from '@/lib/auth-context';
 
 export default function AppLayout() {
-  const { session, loading } = useAuth();
-
-  if (!loading && !session) {
-    return <Redirect href="/(auth)/login" />;
-  }
-
   return (
     <AppShell>
       <Stack

@@ -1,88 +1,102 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, ScrollView } from 'react-native';
 import { CurrencyField } from '@/components/CurrencyField';
-import { GhostButton, PrimaryButton, Screen, TextField, Title } from '@/components/ui';
-import { api } from '@/lib/api';
+import { GhostButton, Screen, TextField, Title, useTheme } from '@/components/ui';
+import { confirmAction, showAlert } from '@/lib/alert';
+import { placeholders } from '@/lib/catalog';
+import { hostDeleteList, hostUpdateList } from '@/lib/host-actions';
+import { getHostList } from '@/lib/local-store';
 import { asParam } from '@/lib/params';
+import { PublicList } from '@/lib/types';
 
 export default function EditListScreen() {
   const { id: idParam } = useLocalSearchParams<{ id: string }>();
   const id = asParam(idParam);
-  const router = useRouter();
-  const queryClient = useQueryClient();
+  const theme = useTheme();
   const listQuery = useQuery({
     queryKey: ['list', id],
-    queryFn: () => api.list(id!),
+    queryFn: () => getHostList(id!),
     enabled: Boolean(id),
   });
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [currency, setCurrency] = useState<string | null>(null);
+
+  if (listQuery.isLoading || !listQuery.data || !id) {
+    return (
+      <Screen>
+        <ActivityIndicator color={theme.tint} style={{ marginTop: 48 }} />
+      </Screen>
+    );
+  }
+
+  return <EditListForm id={id} list={listQuery.data} />;
+}
+
+function EditListForm({ id, list }: { id: string; list: PublicList }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState(list.name);
+  const [description, setDescription] = useState(list.description);
+  const [currency, setCurrency] = useState<string | null>(list.currency ?? 'BRL');
+  const skipFirstSave = useRef(true);
 
   useEffect(() => {
-    if (listQuery.data) {
-      setName(listQuery.data.name);
-      setDescription(listQuery.data.description);
-      setCurrency(listQuery.data.currency ?? 'BRL');
+    if (skipFirstSave.current) {
+      skipFirstSave.current = false;
+      return;
     }
-  }, [listQuery.data]);
-
-  const update = useMutation({
-    mutationFn: () =>
-      api.updateList(id!, {
-        name: name.trim(),
-        description: description.trim(),
-        currency: currency ?? 'BRL',
-      }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['list', id] });
-      await queryClient.invalidateQueries({ queryKey: ['lists'] });
-      router.back();
-    },
-    onError: (error: Error) => Alert.alert('Could not update list', error.message),
-  });
-
-  const remove = useMutation({
-    mutationFn: () => api.deleteList(id!),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['lists'] });
-      router.replace('/(app)/(tabs)');
-    },
-    onError: (error: Error) => Alert.alert('Could not delete list', error.message),
-  });
+    if (!name.trim()) return;
+    void hostUpdateList(id, {
+      name: name.trim(),
+      description: description.trim(),
+      currency: currency ?? 'BRL',
+    })
+      .then(async () => {
+        await queryClient.invalidateQueries({ queryKey: ['list', id] });
+        await queryClient.invalidateQueries({ queryKey: ['lists'] });
+      })
+      .catch((error: Error) => showAlert('Could not update list', error.message));
+  }, [currency, description, id, name, queryClient]);
 
   return (
     <Screen variant="form">
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <Title>Edit list</Title>
-        <TextField label="Name" value={name} onChangeText={setName} autoCapitalize="sentences" />
+        <TextField
+          label="Name"
+          value={name}
+          onChangeText={setName}
+          placeholder={placeholders.listName}
+          autoCapitalize="sentences"
+        />
         <TextField
           label="Description"
           value={description}
           onChangeText={setDescription}
+          placeholder={placeholders.listDescription}
           autoCapitalize="sentences"
           multiline
         />
         <CurrencyField value={currency} onChange={setCurrency} />
-        <PrimaryButton
-          label="Save"
-          onPress={() => update.mutate()}
-          loading={update.isPending}
+        <GhostButton
+          danger
+          label="Delete list"
+          onPress={() =>
+            confirmAction(
+              'Delete list',
+              'Guests will see that this list was deleted.',
+              'Delete',
+              () => {
+                void hostDeleteList(id)
+                  .then(async () => {
+                    await queryClient.invalidateQueries({ queryKey: ['lists'] });
+                    router.replace('/(app)/(tabs)');
+                  })
+                  .catch((error: Error) => showAlert('Could not delete list', error.message));
+              },
+            )
+          }
         />
-        {listQuery.data?.role === 'owner' ? (
-          <GhostButton
-            danger
-            label="Delete list"
-            onPress={() =>
-              Alert.alert('Delete list', 'This hides the list for everyone who has access.', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: () => remove.mutate() },
-              ])
-            }
-          />
-        ) : null}
       </ScrollView>
     </Screen>
   );

@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
-// `useEffect` is not invoked during server rendering, meaning
-// we can use this to determine if we're on the server or not.
+function subscribe() {
+  return () => undefined;
+}
+
+// Server render uses `server`; the client snapshot uses `client`.
 export function useClientOnlyValue<S, C>(server: S, client: C): S | C {
-  const [value, setValue] = useState<S | C>(server);
-  useEffect(() => {
-    setValue(client);
-  }, [client]);
-
-  return value;
+  return useSyncExternalStore(
+    subscribe,
+    () => client as S | C,
+    () => server as S | C,
+  );
 }

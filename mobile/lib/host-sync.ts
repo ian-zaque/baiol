@@ -1,0 +1,231 @@
+import { QueryClient } from '@tanstack/react-query';
+import { AppState, AppStateStatus } from 'react-native';
+import { Socket } from 'socket.io-client';
+import {
+  createHostItemByToken,
+  deleteHostItemByToken,
+  getHostListByToken,
+  isDeletedShareToken,
+  loadHostState,
+  subscribeHostStore,
+  toPublicList,
+  updateHostItemByToken,
+  updateHostListByToken,
+} from '@/lib/local-store';
+import { connectHostSocket } from '@/lib/socket';
+import { ItemValues, PresenceUser, PublicList } from '@/lib/types';
+
+type RpcRequest = {
+  id: string;
+  token: string;
+  method: 'getList' | 'updateList' | 'createItem' | 'updateItem' | 'deleteItem';
+  payload?: Record<string, unknown>;
+};
+
+let socket: Socket | null = null;
+let queryClient: QueryClient | null = null;
+let started = false;
+let appStateSub: { remove: () => void } | null = null;
+let storeUnsub: (() => void) | null = null;
+const presenceListeners = new Set<(token: string, users: PresenceUser[]) => void>();
+const presenceByToken = new Map<string, PresenceUser[]>();
+
+export function bindHostQueryClient(client: QueryClient) {
+  queryClient = client;
+}
+
+export function startHostSync() {
+  if (started) return;
+  started = true;
+  storeUnsub = subscribeHostStore(() => {
+    void refreshRegistrations();
+    void queryClient?.invalidateQueries({ queryKey: ['lists'] });
+    void queryClient?.invalidateQueries({ queryKey: ['list'] });
+  });
+  appStateSub = AppState.addEventListener('change', onAppState);
+  if (AppState.currentState === 'active') {
+    void connectHost();
+  }
+}
+
+export function stopHostSync() {
+  started = false;
+  storeUnsub?.();
+  storeUnsub = null;
+  appStateSub?.remove();
+  appStateSub = null;
+  disconnectHost();
+}
+
+function onAppState(status: AppStateStatus) {
+  if (status === 'active') {
+    void connectHost();
+    return;
+  }
+  disconnectHost();
+}
+
+async function connectHost() {
+  if (socket?.connected) {
+    await refreshRegistrations();
+    return;
+  }
+  disconnectHost();
+  const state = await loadHostState();
+  const next = connectHostSocket({
+    ownerId: state.ownerId,
+    ownerSecret: state.ownerSecret,
+  });
+  socket = next;
+  next.on('ready', () => {
+    void refreshRegistrations();
+  });
+  next.on('rpc', (request: RpcRequest) => {
+    void handleRpc(request);
+  });
+  next.on('presence', (payload: { token?: string; users?: PresenceUser[] }) => {
+    if (!payload.token) return;
+    presenceByToken.set(payload.token, payload.users ?? []);
+    for (const listener of presenceListeners) {
+      listener(payload.token, payload.users ?? []);
+    }
+  });
+  next.connect();
+}
+
+function disconnectHost() {
+  if (!socket) return;
+  socket.removeAllListeners();
+  socket.disconnect();
+  socket = null;
+}
+
+async function refreshRegistrations() {
+  if (!socket?.connected) return;
+  const state = await loadHostState();
+  socket.emit('announceDeleted', { tokens: state.deletedShareTokens });
+  socket.emit('registerLists', {
+    lists: state.lists.map((list) => ({
+      listId: list.id,
+      shareToken: list.shareToken,
+    })),
+  });
+  for (const list of state.lists) {
+    socket.emit('list_snapshot', {
+      token: list.shareToken,
+      list: toPublicList(list),
+    });
+  }
+}
+
+async function handleRpc(request: RpcRequest) {
+  if (!socket) return;
+  try {
+    const list = await applyRpc(request);
+    socket.emit('rpc_result', { id: request.id, ok: true, data: list });
+    if (list) {
+      socket.emit('list_snapshot', { token: request.token, list });
+      queryClient?.setQueryData(['list', list.id], list);
+      void queryClient?.invalidateQueries({ queryKey: ['lists'] });
+    }
+  } catch (error) {
+    const deleted = await isDeletedShareToken(request.token);
+    socket.emit('rpc_result', {
+      id: request.id,
+      ok: false,
+      error: (error as Error).message,
+      status: deleted ? 'deleted' : undefined,
+    });
+  }
+}
+
+async function applyRpc(request: RpcRequest): Promise<PublicList> {
+  const payload = request.payload ?? {};
+  if (await isDeletedShareToken(request.token)) {
+    throw new Error('The host deleted this list.');
+  }
+  if (request.method === 'getList') {
+    const list = await getHostListByToken(request.token);
+    if (!list) throw new Error('List not found');
+    return list;
+  }
+  if (request.method === 'updateList') {
+    return updateHostListByToken(request.token, {
+      name: typeof payload.name === 'string' ? payload.name : undefined,
+      description:
+        typeof payload.description === 'string' ? payload.description : undefined,
+    });
+  }
+  if (request.method === 'createItem') {
+    await createHostItemByToken(request.token, itemValues(payload));
+    const list = await getHostListByToken(request.token);
+    if (!list) throw new Error('List not found');
+    return list;
+  }
+  if (request.method === 'updateItem') {
+    const itemId = String(payload.itemId ?? '');
+    await updateHostItemByToken(request.token, itemId, itemPatch(payload));
+    const list = await getHostListByToken(request.token);
+    if (!list) throw new Error('List not found');
+    return list;
+  }
+  if (request.method === 'deleteItem') {
+    await deleteHostItemByToken(request.token, String(payload.itemId ?? ''));
+    const list = await getHostListByToken(request.token);
+    if (!list) throw new Error('List not found');
+    return list;
+  }
+  throw new Error('Unknown request');
+}
+
+function itemValues(payload: Record<string, unknown>): ItemValues {
+  const name = typeof payload.name === 'string' ? payload.name : '';
+  if (!name.trim()) {
+    throw new Error('Name required');
+  }
+  return {
+    name,
+    description: typeof payload.description === 'string' ? payload.description : '',
+    amount: typeof payload.amount === 'string' ? payload.amount : '',
+    price: Number(payload.price ?? 0) || 0,
+    grocery_type_code:
+      typeof payload.grocery_type_code === 'string' ? payload.grocery_type_code : null,
+    checked: typeof payload.checked === 'boolean' ? payload.checked : undefined,
+  };
+}
+
+function itemPatch(payload: Record<string, unknown>): Partial<ItemValues> {
+  const patch: Partial<ItemValues> = {};
+  if (typeof payload.name === 'string') patch.name = payload.name;
+  if (typeof payload.description === 'string') patch.description = payload.description;
+  if (typeof payload.amount === 'string') patch.amount = payload.amount;
+  if (payload.price !== undefined) patch.price = Number(payload.price) || 0;
+  if (payload.grocery_type_code === null || typeof payload.grocery_type_code === 'string') {
+    patch.grocery_type_code = payload.grocery_type_code;
+  }
+  if (typeof payload.checked === 'boolean') patch.checked = payload.checked;
+  return patch;
+}
+
+export async function broadcastHostList(list: PublicList) {
+  if (!socket?.connected || !list.shareToken) return;
+  socket.emit('list_snapshot', { token: list.shareToken, list });
+}
+
+export function subscribeHostPresence(
+  listener: (token: string, users: PresenceUser[]) => void,
+) {
+  presenceListeners.add(listener);
+  return () => {
+    presenceListeners.delete(listener);
+  };
+}
+
+export function hostPresenceFor(token?: string) {
+  if (!token) return [];
+  return presenceByToken.get(token) ?? [];
+}
+
+export function hostSelfId() {
+  return loadHostState().then((state) => state.ownerId);
+}

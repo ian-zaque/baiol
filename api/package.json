@@ -23,16 +23,12 @@
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.0.1",
-    "@nestjs/event-emitter": "^3.1.0",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/platform-socket.io": "^11.2.7",
     "@nestjs/websockets": "^11.2.7",
-    "@supabase/supabase-js": "^2.109.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
-    "jose": "^6.2.12",
     "reflect-metadata": "^0.2.2",
-    "resend": "^6.32.0",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.4",
     "ws": "^8.22.0"
@@ -78,9 +74,6 @@
       "**/*.(t|j)s"
     ],
     "coverageDirectory": "../coverage",
-    "testEnvironment": "node",
-    "transformIgnorePatterns": [
-      "node_modules/(?!jose/)"
-    ]
+    "testEnvironment": "node"
   }
 }

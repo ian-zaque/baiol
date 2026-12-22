@@ -33,13 +33,6 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <Icon name="lists" color={color} size={26} />,
         }}
       />
-      <Tabs.Screen
-        name="account"
-        options={{
-          title: 'Account',
-          tabBarIcon: ({ color }) => <Icon name="account" color={color} size={26} />,
-        }}
-      />
     </Tabs>
   );
 }

@@ -19,10 +19,16 @@ describe('Health (e2e)', () => {
   });
 
   it('GET / says the process is up', () => {
-    return request(app.getHttpServer()).get('/').expect(200).expect('Hello World!');
+    return request(app.getHttpServer())
+      .get('/')
+      .expect(200)
+      .expect('Hello World!');
   });
 
   it('GET /health returns ok', () => {
-    return request(app.getHttpServer()).get('/health').expect(200).expect({ ok: true });
+    return request(app.getHttpServer())
+      .get('/health')
+      .expect(200)
+      .expect({ ok: true });
   });
 });

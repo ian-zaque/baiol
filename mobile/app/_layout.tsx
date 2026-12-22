@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import { AuthProvider } from '@/lib/auth-context';
+import { useEffect, useState } from 'react';
+import { bindHostQueryClient, startHostSync, stopHostSync } from '@/lib/host-sync';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -18,18 +18,20 @@ const screenOptions = {
 export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient());
 
+  useEffect(() => {
+    bindHostQueryClient(queryClient);
+    startHostSync();
+    return () => stopHostSync();
+  }, [queryClient]);
+
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <StatusBar style="light" />
-        <Stack screenOptions={screenOptions}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="(app)" />
-          <Stack.Screen name="join/[token]" options={{ headerShown: true, title: 'Shared list' }} />
-          <Stack.Screen name="invite/[token]" options={{ headerShown: true, title: 'Invite' }} />
-        </Stack>
-      </AuthProvider>
+      <StatusBar style="light" />
+      <Stack screenOptions={screenOptions}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="(app)" />
+        <Stack.Screen name="join/[token]" options={{ headerShown: true, title: 'Shared list' }} />
+      </Stack>
     </QueryClientProvider>
   );
 }

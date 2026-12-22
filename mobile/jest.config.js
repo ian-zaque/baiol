@@ -20,6 +20,7 @@ module.exports = {
           moduleResolution: 'node',
           target: 'ES2022',
           types: ['jest', 'node'],
+          resolveJsonModule: true,
         },
       },
     ],

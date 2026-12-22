@@ -2,14 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { FadeFill } from '@/components/FadeFill';
 import { Icon, IconButton } from '@/components/Icon';
 import { Logo } from '@/components/Logo';
 import { SidebarProvider, SIDEBAR_WIDTH, useLayout } from '@/components/layout';
 import { useTheme } from '@/components/ui';
-import { COVER_COLORS, coverMid } from '@/constants/Colors';
-import { api } from '@/lib/api';
-import { useAuth } from '@/lib/auth-context';
+import { coverMid } from '@/constants/Colors';
+import { listHostLists } from '@/lib/local-store';
 import { PublicList } from '@/lib/types';
 
 const COLLAPSED_WIDTH = 80;
@@ -53,7 +51,7 @@ function DesktopShell({
   const theme = useTheme();
   const pathname = usePathname();
   const router = useRouter();
-  const lists = useQuery({ queryKey: ['lists'], queryFn: api.lists });
+  const lists = useQuery({ queryKey: ['lists'], queryFn: listHostLists });
   const rows = lists.data ?? [];
 
   return (
@@ -67,7 +65,6 @@ function DesktopShell({
           justifyContent: 'space-between',
         }}>
         <Logo size={32} />
-        <AccountMark />
       </View>
       <View style={{ flex: 1, flexDirection: 'row', padding: GUTTER, paddingTop: 0, gap: GUTTER }}>
         <View
@@ -171,7 +168,6 @@ function ListRow({
 }) {
   const theme = useTheme();
   const count = list.item_count ?? list.items.length;
-  const role = list.role === 'editor' ? 'Shared' : 'Owner';
   return (
     <Pressable
       onPress={onPress}
@@ -195,7 +191,7 @@ function ListRow({
             {list.name}
           </Text>
           <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13, marginTop: 2 }}>
-            {role} · {count} {count === 1 ? 'item' : 'items'}
+            {count} {count === 1 ? 'item' : 'items'}
           </Text>
         </View>
       )}
@@ -235,33 +231,6 @@ function CircleButton({ label, onPress }: { label: string; onPress: () => void }
         backgroundColor: hovered || pressed ? '#3E3E3E' : theme.elevated,
       })}>
       <Icon name="add" color={theme.text} size={18} />
-    </Pressable>
-  );
-}
-
-function AccountMark() {
-  const theme = useTheme();
-  const { profile } = useAuth();
-  const router = useRouter();
-  const pathname = usePathname();
-  const active = pathname.includes('account');
-  const letter = (profile?.display_name || profile?.email || 'A').trim().charAt(0).toUpperCase();
-  return (
-    <Pressable
-      onPress={() => router.push('/(app)/(tabs)/account')}
-      accessibilityLabel="Account"
-      style={{
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        overflow: 'hidden',
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: active ? 2 : 0,
-        borderColor: theme.text,
-      }}>
-      <FadeFill colors={COVER_COLORS[0]} />
-      <Text style={{ color: '#fff', fontWeight: '800', zIndex: 1 }}>{letter}</Text>
     </Pressable>
   );
 }

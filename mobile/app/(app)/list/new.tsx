@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { CurrencyField } from '@/components/CurrencyField';
 import { PrimaryButton, Screen, TextField, Title } from '@/components/ui';
-import { api } from '@/lib/api';
+import { showAlert } from '@/lib/alert';
+import { placeholders } from '@/lib/catalog';
+import { hostCreateList } from '@/lib/host-actions';
 
 export default function NewListScreen() {
   const router = useRouter();
@@ -16,20 +18,20 @@ export default function NewListScreen() {
 
   async function onCreate() {
     if (!name.trim()) {
-      Alert.alert('Name required', 'Give this list a name.');
+      showAlert('Name required', 'Give this list a name.');
       return;
     }
     try {
       setLoading(true);
-      const list = await api.createList({
+      const list = await hostCreateList({
         name: name.trim(),
         description: description.trim(),
-        ...(currency ? { currency } : {}),
+        currency,
       });
       await queryClient.invalidateQueries({ queryKey: ['lists'] });
       router.replace(`/(app)/list/${list.id}`);
     } catch (error) {
-      Alert.alert('Could not create list', (error as Error).message);
+      showAlert('Could not create list', (error as Error).message);
     } finally {
       setLoading(false);
     }
@@ -43,14 +45,14 @@ export default function NewListScreen() {
           label="Name"
           value={name}
           onChangeText={setName}
-          placeholder="October groceries"
+          placeholder={placeholders.listName}
           autoCapitalize="sentences"
         />
         <TextField
           label="Description"
           value={description}
           onChangeText={setDescription}
-          placeholder="Optional"
+          placeholder={placeholders.listDescription}
           autoCapitalize="sentences"
           multiline
         />
