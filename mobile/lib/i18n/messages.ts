@@ -100,6 +100,8 @@ export const en = {
   oneOtherPerson: '1 other person is here',
   otherPeople: '{count} other people are here',
   onlyYou: 'You are the only one in this list.',
+  hostRelayOffline:
+    'This device is not connected for sharing. Guests will see Offline until Baiol reconnects.',
 
   currency: 'Currency',
   currencySearch: 'Search currencies',
@@ -296,6 +298,8 @@ export const pt: Record<MessageKey, string> = {
   oneOtherPerson: '1 outra pessoa está aqui',
   otherPeople: '{count} outras pessoas estão aqui',
   onlyYou: 'Você é a única pessoa nesta lista.',
+  hostRelayOffline:
+    'Este aparelho não está conectado para compartilhar. Os convidados verão Offline até o Baiol reconectar.',
 
   currency: 'Moeda',
   currencySearch: 'Buscar moedas',
@@ -489,6 +493,8 @@ export const es: Record<MessageKey, string> = {
   oneOtherPerson: 'Hay 1 persona más aquí',
   otherPeople: 'Hay {count} personas más aquí',
   onlyYou: 'Eres la única persona en esta lista.',
+  hostRelayOffline:
+    'Este dispositivo no está conectado para compartir. Los invitados verán Desconectado hasta que Baiol se reconecte.',
 
   currency: 'Moneda',
   currencySearch: 'Buscar monedas',

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -25,6 +25,7 @@ import {
 } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { groceryTypes } from '@/lib/catalog';
+import { subscribeHostRelay } from '@/lib/host-sync';
 import {
   groceryTypeName,
   translateError,
@@ -102,7 +103,13 @@ export function ListEditor({
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
   const [grouped, setGrouped] = useState(false);
+  const [relayConnected, setRelayConnected] = useState(true);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (readOnly) return;
+    return subscribeHostRelay(setRelayConnected);
+  }, [readOnly]);
 
   const deleteItem = useMutation({
     mutationFn: onDeleteItem,
@@ -174,6 +181,9 @@ export function ListEditor({
         contentContainerStyle={{ paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled">
         {list.description ? <Body>{list.description}</Body> : null}
+        {!readOnly && !relayConnected ? (
+          <Body>{t('hostRelayOffline')}</Body>
+        ) : null}
         <PeopleBar presence={presence} selfId={selfId} />
         <View style={{ flexDirection: 'row', gap: 12, marginBottom: 20 }}>
           <Stat label={t('items')} value={String(itemCount)} />

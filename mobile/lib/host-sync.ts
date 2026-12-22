@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { AppState, AppStateStatus } from 'react-native';
 import { Socket } from 'socket.io-client';
+import { shouldHostConnect } from '@/lib/host-link';
 import {
   createHostItemByToken,
   deleteHostItemByToken,
@@ -27,8 +28,12 @@ let queryClient: QueryClient | null = null;
 let started = false;
 let appStateSub: { remove: () => void } | null = null;
 let storeUnsub: (() => void) | null = null;
+let retryTimer: ReturnType<typeof setInterval> | null = null;
+let connecting = false;
 const presenceListeners = new Set<(token: string, users: PresenceUser[]) => void>();
 const presenceByToken = new Map<string, PresenceUser[]>();
+const relayListeners = new Set<(connected: boolean) => void>();
+let relayConnected = false;
 
 export function bindHostQueryClient(client: QueryClient) {
   queryClient = client;
@@ -43,9 +48,13 @@ export function startHostSync() {
     void queryClient?.invalidateQueries({ queryKey: ['list'] });
   });
   appStateSub = AppState.addEventListener('change', onAppState);
-  if (AppState.currentState === 'active') {
+  if (shouldHostConnect(AppState.currentState)) {
     void connectHost();
   }
+  retryTimer = setInterval(() => {
+    if (!shouldHostConnect(AppState.currentState)) return;
+    void connectHost();
+  }, 4000);
 }
 
 export function stopHostSync() {
@@ -54,32 +63,53 @@ export function stopHostSync() {
   storeUnsub = null;
   appStateSub?.remove();
   appStateSub = null;
+  if (retryTimer) clearInterval(retryTimer);
+  retryTimer = null;
   disconnectHost();
 }
 
 function onAppState(status: AppStateStatus) {
-  if (status === 'active') {
-    void connectHost();
+  if (!shouldHostConnect(status)) {
+    disconnectHost();
     return;
   }
-  disconnectHost();
+  void connectHost();
+}
+
+function setRelayConnected(connected: boolean) {
+  if (relayConnected === connected) return;
+  relayConnected = connected;
+  for (const listener of relayListeners) listener(connected);
 }
 
 async function connectHost() {
+  if (!started || !shouldHostConnect(AppState.currentState)) return;
   if (socket?.connected) {
     await refreshRegistrations();
     return;
   }
-  disconnectHost();
-  const state = await loadHostState();
+  if (socket) {
+    socket.connect();
+    return;
+  }
+  if (connecting) return;
+  connecting = true;
+  const state = await loadHostState().finally(() => {
+    connecting = false;
+  });
+  if (!started || socket || !shouldHostConnect(AppState.currentState)) return;
   const next = connectHostSocket({
     ownerId: state.ownerId,
     ownerSecret: state.ownerSecret,
   });
   socket = next;
+  next.on('connect', () => setRelayConnected(true));
   next.on('ready', () => {
+    setRelayConnected(true);
     void refreshRegistrations();
   });
+  next.on('disconnect', () => setRelayConnected(false));
+  next.on('connect_error', () => setRelayConnected(false));
   next.on('rpc', (request: RpcRequest) => {
     void handleRpc(request);
   });
@@ -94,15 +124,18 @@ async function connectHost() {
 }
 
 function disconnectHost() {
-  if (!socket) return;
-  socket.removeAllListeners();
-  socket.disconnect();
+  const current = socket;
   socket = null;
+  setRelayConnected(false);
+  if (!current) return;
+  current.removeAllListeners();
+  current.disconnect();
 }
 
 async function refreshRegistrations() {
   if (!socket?.connected) return;
   const state = await loadHostState();
+  if (!socket?.connected) return;
   socket.emit('announceDeleted', { tokens: state.deletedShareTokens });
   socket.emit('registerLists', {
     lists: state.lists.map((list) => ({
@@ -228,4 +261,16 @@ export function hostPresenceFor(token?: string) {
 
 export function hostSelfId() {
   return loadHostState().then((state) => state.ownerId);
+}
+
+export function hostRelayConnected() {
+  return relayConnected;
+}
+
+export function subscribeHostRelay(listener: (connected: boolean) => void) {
+  relayListeners.add(listener);
+  listener(relayConnected);
+  return () => {
+    relayListeners.delete(listener);
+  };
 }

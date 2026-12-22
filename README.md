@@ -81,6 +81,7 @@ To install Baiol on iPhone or Android, or to publish it to the stores, follow [`
 
 - The host device owns the list and auto-saves every change.
 - A guest opens `/join/:token` on the relay, or in the Baiol app.
+- Guests can change the language on that shared list screen.
 - The guest screen shows **Online**, **Offline**, or **Deleted**.
 - Guests can add, edit, check, and remove items, and rename the list, while the host is online.
 - Only the host can delete the list or reset the share link.

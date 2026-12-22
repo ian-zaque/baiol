@@ -15,7 +15,7 @@ npm run start:dev
 
 ## Share links
 
-Guests open `GET /join/:token` in a browser. The page talks to `GET /shared/:token` (JSON) and Socket.io with `auth.role = guest`. The host connects with `auth.role = host` and registers share tokens from local storage.
+Guests open `GET /join/:token` in a browser. The page talks to `GET /shared/:token` (JSON) and Socket.io with `auth.role = guest`. Guests can switch the page between English, Portuguese, and Spanish. The host connects with `auth.role = host` and registers share tokens from local storage.
 
 If the host is connected, the list is **online**. If the host is gone, the list is **offline**. If the host deleted the list or reset the link, the old token is **deleted**.
 

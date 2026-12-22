@@ -1,24 +1,34 @@
+import {
+  JOIN_LANGUAGE_OPTIONS,
+  JOIN_LANGUAGE_STORE_KEY,
+  JOIN_MESSAGES,
+} from './join-page-i18n';
+
 const GROCERY_TYPES = [
-  ['meat', 'Meat'],
-  ['protein', 'Protein'],
-  ['dairy', 'Dairy'],
-  ['bakery', 'Bakery'],
-  ['fruits', 'Fruits'],
-  ['vegetables', 'Vegetables'],
-  ['grains', 'Grains'],
-  ['canned_foods', 'Canned Foods'],
-  ['condiments', 'Condiments'],
-  ['snacks', 'Snacks'],
-  ['beverages', 'Beverages'],
-  ['household', 'Household'],
-  ['personal_care', 'Personal Care'],
-  ['other', 'Other'],
+  'meat',
+  'protein',
+  'dairy',
+  'bakery',
+  'fruits',
+  'vegetables',
+  'grains',
+  'canned_foods',
+  'condiments',
+  'snacks',
+  'beverages',
+  'household',
+  'personal_care',
+  'other',
 ] as const;
 
 export function joinPageHtml(token: string): string {
   const typeOptions = GROCERY_TYPES.map(
-    ([code, name]) =>
-      `<option value="${escapeHtml(code)}">${escapeHtml(name)}</option>`,
+    (code) =>
+      `<option value="${escapeHtml(code)}">${escapeHtml(JOIN_MESSAGES.en[`grocery.${code}`])}</option>`,
+  ).join('');
+  const languageOptions = JOIN_LANGUAGE_OPTIONS.map(
+    (option) =>
+      `<option value="${escapeHtml(option.locale)}">${escapeHtml(option.nativeName)}</option>`,
   ).join('');
 
   return `<!doctype html>
@@ -32,6 +42,10 @@ export function joinPageHtml(token: string): string {
       * { box-sizing: border-box; }
       body { margin: 0; font-family: sans-serif; background: #121212; color: #fff; }
       header { padding: 16px; border-bottom: 1px solid #282828; background: #181818; }
+      .header-row { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+      .header-copy { min-width: 0; flex: 1; }
+      .lang { margin: 0; min-width: 148px; }
+      .lang select { width: 100%; }
       .status { font-weight: 800; font-size: 13px; letter-spacing: 0.4px; }
       .status.online { color: #1AADEA; }
       .status.offline { color: #B3B3B3; }
@@ -62,15 +76,23 @@ export function joinPageHtml(token: string): string {
   </head>
   <body>
     <header>
-      <div id="status" class="status offline">OFFLINE</div>
-      <p id="status-detail" class="detail">The host is offline. Keep this page open; the list returns when the host opens Baiol.</p>
-      <p id="people" class="people"></p>
+      <div class="header-row">
+        <div class="header-copy">
+          <div id="status" class="status offline">OFFLINE</div>
+          <p id="status-detail" class="detail">The host is offline. Keep this page open; the list returns when the host opens Baiol.</p>
+          <p id="people" class="people"></p>
+        </div>
+        <label class="lang" for="language">
+          <span id="language-label">Language</span>
+          <select id="language">${languageOptions}</select>
+        </label>
+      </div>
     </header>
     <main>
       <h1 id="list-name">Shared list</h1>
       <p id="list-description" class="muted"></p>
       <div id="rename-box" class="card hidden">
-        <label for="rename-input">List name</label>
+        <label for="rename-input" id="rename-label">List name</label>
         <input id="rename-input" maxlength="120" />
         <div class="actions">
           <button class="primary" id="rename-save" type="button">Save name</button>
@@ -79,27 +101,41 @@ export function joinPageHtml(token: string): string {
       <div id="items" class="card"></div>
       <p id="total" class="total"></p>
       <form id="add-form" class="card hidden">
-        <strong>Add item</strong>
-        <label for="item-name">Name</label>
+        <strong id="add-title">Add item</strong>
+        <label for="item-name" id="item-name-label">Name</label>
         <input id="item-name" maxlength="120" required />
-        <label for="item-amount">Amount</label>
+        <label for="item-amount" id="item-amount-label">Amount</label>
         <input id="item-amount" maxlength="80" />
-        <label for="item-price">Price</label>
+        <label for="item-price" id="item-price-label">Price</label>
         <input id="item-price" inputmode="decimal" />
-        <label for="item-type">Type</label>
+        <label for="item-type" id="item-type-label">Type</label>
         <select id="item-type">
           <option value="">No type</option>
           ${typeOptions}
         </select>
-        <label for="item-description">Description</label>
+        <label for="item-description" id="item-description-label">Description</label>
         <textarea id="item-description" maxlength="500" rows="2"></textarea>
-        <button class="primary" type="submit">Add item</button>
+        <button class="primary" id="add-submit" type="submit">Add item</button>
       </form>
       <p id="page-error" class="muted"></p>
     </main>
     <script src="/socket.io/socket.io.js"></script>
     <script>
-      const token = ${JSON.stringify(token).replaceAll('<', '\\u003c')};
+      const token = ${embedJson(token)};
+      const catalogs = ${embedJson(JOIN_MESSAGES)};
+      const groceryCodes = ${embedJson(GROCERY_TYPES)};
+      const languageStoreKey = ${embedJson(JOIN_LANGUAGE_STORE_KEY)};
+      const moneyLocales = { en: 'en-US', pt: 'pt-BR', es: 'es' };
+      const htmlLangs = { en: 'en', pt: 'pt-BR', es: 'es' };
+      const errorKeys = {
+        'List not found': 'errorListNotFound',
+        'Item not found': 'errorItemNotFound',
+        'Name required': 'errorNameRequired',
+        'The host deleted this list.': 'errorHostDeleted',
+        'The host is offline. Open Baiol on the host device.': 'errorHostOffline',
+        'Unknown request': 'errorUnknownRequest',
+        'Only the host can delete this list.': 'errorHostOnlyDelete',
+      };
       const statusEl = document.getElementById('status');
       const detailEl = document.getElementById('status-detail');
       const peopleEl = document.getElementById('people');
@@ -111,8 +147,54 @@ export function joinPageHtml(token: string): string {
       const renameBox = document.getElementById('rename-box');
       const renameInput = document.getElementById('rename-input');
       const errorEl = document.getElementById('page-error');
+      const languageSelect = document.getElementById('language');
       let list = null;
       let status = 'offline';
+      let people = [];
+      let locale = detectLocale();
+
+      function detectLocale() {
+        try {
+          const saved = localStorage.getItem(languageStoreKey);
+          if (saved === 'en' || saved === 'pt' || saved === 'es') return saved;
+        } catch (error) {}
+        const code = String(navigator.language || 'en').toLowerCase();
+        if (code.indexOf('pt') === 0) return 'pt';
+        if (code.indexOf('es') === 0) return 'es';
+        return 'en';
+      }
+
+      function t(key, vars) {
+        const table = catalogs[locale] || catalogs.en;
+        let text = table[key] || catalogs.en[key] || key;
+        if (!vars) return text;
+        return text.replace(/\\{(\\w+)\\}/g, function (_, name) {
+          return vars[name] === undefined ? '{' + name + '}' : String(vars[name]);
+        });
+      }
+
+      function translateError(message) {
+        if (!message) return t('requestFailed');
+        const mapped = errorKeys[message];
+        if (mapped) return t(mapped);
+        const failed = /^Request failed \\((\\d+)\\)$/.exec(message);
+        if (failed) return t('errorRequestFailed', { status: failed[1] });
+        return message;
+      }
+
+      function translatePresenceName(name) {
+        const trimmed = String(name || '').trim();
+        if (trimmed === 'Host') return t('host');
+        const guest = /^Guest\\s+(.+)$/i.exec(trimmed);
+        if (guest) return t('guestNamed', { code: guest[1] });
+        return trimmed;
+      }
+
+      function groceryTypeName(item) {
+        const code = item && item.grocery_type && item.grocery_type.code;
+        if (code && catalogs.en['grocery.' + code]) return t('grocery.' + code);
+        return (item && item.grocery_type && item.grocery_type.name) || '';
+      }
 
       function guestIdentity() {
         let id = localStorage.getItem('baiol.guestId');
@@ -126,44 +208,87 @@ export function joinPageHtml(token: string): string {
 
       function money(value, currency) {
         try {
-          return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency || 'BRL' }).format(Number(value) || 0);
+          return new Intl.NumberFormat(moneyLocales[locale] || undefined, { style: 'currency', currency: currency || 'BRL' }).format(Number(value) || 0);
         } catch (error) {
           return String(value || 0);
         }
       }
 
+      function fillTypeOptions() {
+        const select = document.getElementById('item-type');
+        const current = select.value;
+        select.replaceChildren();
+        const empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = t('noType');
+        select.appendChild(empty);
+        for (const code of groceryCodes) {
+          const option = document.createElement('option');
+          option.value = code;
+          option.textContent = t('grocery.' + code);
+          select.appendChild(option);
+        }
+        select.value = current;
+      }
+
+      function applyChrome() {
+        document.documentElement.lang = htmlLangs[locale] || 'en';
+        languageSelect.value = locale;
+        document.getElementById('language-label').textContent = t('language');
+        document.getElementById('rename-label').textContent = t('listName');
+        document.getElementById('rename-save').textContent = t('saveName');
+        document.getElementById('add-title').textContent = t('addItem');
+        document.getElementById('item-name-label').textContent = t('name');
+        document.getElementById('item-amount-label').textContent = t('amount');
+        document.getElementById('item-price-label').textContent = t('price');
+        document.getElementById('item-type-label').textContent = t('type');
+        document.getElementById('item-description-label').textContent = t('description');
+        document.getElementById('add-submit').textContent = t('addItem');
+        fillTypeOptions();
+        setStatus(status);
+        renderPeople();
+        render();
+      }
+
       function setStatus(next) {
         status = next;
         statusEl.className = 'status ' + next;
-        statusEl.textContent = next.toUpperCase();
+        const label = next === 'deleted' ? t('guestDeleted') : next === 'offline' ? t('guestOffline') : t('guestOnline');
+        statusEl.textContent = label.toUpperCase();
         if (next === 'deleted') {
-          detailEl.textContent = 'The host deleted this list.';
+          detailEl.textContent = t('guestDeletedMessage');
         } else if (next === 'offline') {
-          detailEl.textContent = 'The host is offline. Keep this page open; the list returns when the host opens Baiol.';
+          detailEl.textContent = t('guestOfflineMessage');
         } else {
-          detailEl.textContent = 'You can add, edit, and check items while the host has Baiol open.';
+          detailEl.textContent = t('hostOnlineDetail');
         }
         const canEdit = next === 'online';
         addForm.classList.toggle('hidden', !canEdit);
         renameBox.classList.toggle('hidden', !canEdit);
       }
 
+      function renderPeople() {
+        peopleEl.textContent = people.map(translatePresenceName).filter(Boolean).join(' · ');
+      }
+
       function render() {
         if (!list) {
           itemsEl.innerHTML = '';
           totalEl.textContent = '';
+          nameEl.textContent = t('sharedList');
+          document.title = t('sharedList');
           return;
         }
-        nameEl.textContent = list.name || 'Shared list';
+        nameEl.textContent = list.name || t('sharedList');
         descriptionEl.textContent = list.description || '';
         renameInput.value = list.name || '';
-        document.title = (list.name || 'Baiol list');
+        document.title = (list.name || t('sharedList'));
         itemsEl.replaceChildren();
         const items = Array.isArray(list.items) ? list.items : [];
         if (!items.length) {
           const empty = document.createElement('p');
           empty.className = 'muted';
-          empty.textContent = 'No items yet.';
+          empty.textContent = t('emptyItems');
           itemsEl.appendChild(empty);
         }
         let total = 0;
@@ -175,7 +300,7 @@ export function joinPageHtml(token: string): string {
           check.type = 'checkbox';
           check.checked = Boolean(item.checked);
           check.disabled = status !== 'online';
-          check.setAttribute('aria-label', item.checked ? 'Mark ' + item.name + ' as still needed' : 'Mark ' + item.name + ' as bought');
+          check.setAttribute('aria-label', item.checked ? t('markStillNeeded', { name: item.name }) : t('markBought', { name: item.name }));
           check.addEventListener('change', () => updateItem(item.id, { checked: check.checked }));
           const grow = document.createElement('div');
           grow.className = 'grow';
@@ -184,7 +309,7 @@ export function joinPageHtml(token: string): string {
           name.textContent = item.name || '';
           const meta = document.createElement('div');
           meta.className = 'meta';
-          const bits = [item.amount, item.grocery_type && item.grocery_type.name, money(item.price, list.currency)].filter(Boolean);
+          const bits = [item.amount, groceryTypeName(item), money(item.price, list.currency)].filter(Boolean);
           meta.textContent = bits.join(' · ');
           grow.appendChild(name);
           if (item.description) {
@@ -202,12 +327,12 @@ export function joinPageHtml(token: string): string {
             const edit = document.createElement('button');
             edit.type = 'button';
             edit.className = 'ghost';
-            edit.textContent = 'Edit';
+            edit.textContent = t('edit');
             edit.addEventListener('click', () => editItem(item));
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'danger';
-            remove.textContent = 'Delete';
+            remove.textContent = t('delete');
             remove.addEventListener('click', () => deleteItem(item.id, item.name));
             actions.appendChild(edit);
             actions.appendChild(remove);
@@ -215,7 +340,7 @@ export function joinPageHtml(token: string): string {
           }
           itemsEl.appendChild(row);
         }
-        totalEl.textContent = items.length ? 'Total ' + money(total, list.currency) : '';
+        totalEl.textContent = items.length ? t('total') + ' ' + money(total, list.currency) : '';
       }
 
       async function api(path, init) {
@@ -225,7 +350,7 @@ export function joinPageHtml(token: string): string {
         const response = await fetch(path, Object.assign({}, init, { headers }));
         const body = await response.json().catch(() => ({}));
         if (!response.ok) {
-          const error = new Error(body.message || body.error || 'Request failed');
+          const error = new Error(translateError(body.message || body.error || t('requestFailed')));
           error.status = body.status;
           error.httpStatus = response.status;
           throw error;
@@ -276,7 +401,7 @@ export function joinPageHtml(token: string): string {
       }
 
       async function deleteItem(itemId, name) {
-        if (!confirm('Remove ' + name + ' from this list?')) return;
+        if (!confirm(t('removeItemMessage', { name: name }))) return;
         try {
           await api('/shared/' + encodeURIComponent(token) + '/items/' + encodeURIComponent(itemId), { method: 'DELETE' });
           await refresh();
@@ -286,11 +411,11 @@ export function joinPageHtml(token: string): string {
       }
 
       async function editItem(item) {
-        const name = prompt('Item name', item.name || '');
+        const name = prompt(t('name'), item.name || '');
         if (name == null) return;
-        const amount = prompt('Amount', item.amount || '');
+        const amount = prompt(t('amount'), item.amount || '');
         if (amount == null) return;
-        const price = prompt('Price', String(item.price || 0));
+        const price = prompt(t('price'), String(item.price || 0));
         if (price == null) return;
         await updateItem(item.id, {
           name: name.trim() || item.name,
@@ -315,6 +440,7 @@ export function joinPageHtml(token: string): string {
             }),
           });
           addForm.reset();
+          fillTypeOptions();
           render();
         } catch (error) {
           errorEl.textContent = error.message;
@@ -333,6 +459,16 @@ export function joinPageHtml(token: string): string {
         } catch (error) {
           errorEl.textContent = error.message;
         }
+      });
+
+      languageSelect.addEventListener('change', () => {
+        const next = languageSelect.value;
+        if (next !== 'en' && next !== 'pt' && next !== 'es') return;
+        locale = next;
+        try {
+          localStorage.setItem(languageStoreKey, locale);
+        } catch (error) {}
+        applyChrome();
       });
 
       const guest = guestIdentity();
@@ -360,13 +496,22 @@ export function joinPageHtml(token: string): string {
       socket.on('presence', (payload) => {
         if (payload && payload.token && payload.token !== token) return;
         const users = (payload && payload.users) || [];
-        peopleEl.textContent = users.map((user) => user.display_name).filter(Boolean).join(' · ');
+        people = users.map((user) => user.display_name).filter(Boolean);
+        renderPeople();
       });
 
+      applyChrome();
       void refresh();
+      setInterval(() => {
+        if (status !== 'online') void refresh();
+      }, 2500);
     </script>
   </body>
 </html>`;
+}
+
+function embedJson(value: unknown): string {
+  return JSON.stringify(value).replaceAll('<', '\\u003c');
 }
 
 function escapeHtml(value: string): string {

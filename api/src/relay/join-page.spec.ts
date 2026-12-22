@@ -1,4 +1,5 @@
 import { joinPageHtml } from './join-page';
+import { JOIN_MESSAGES } from './join-page-i18n';
 
 describe('joinPageHtml', () => {
   it('embeds the share token for the guest page script', () => {
@@ -12,5 +13,23 @@ describe('joinPageHtml', () => {
     const html = joinPageHtml('</script><script>alert(1)');
     expect(html).not.toContain('</script><script>alert(1)');
     expect(html).toContain('\\u003c/script>');
+  });
+
+  it('lets the guest change the page language', () => {
+    const html = joinPageHtml('tok-123');
+    expect(html).toContain('id="language"');
+    expect(html).toContain('Português');
+    expect(html).toContain('Español');
+    expect(html).toContain('Lista compartilhada');
+    expect(html).toContain('Lista compartida');
+    expect(html).toContain('baiol.language.v1');
+  });
+});
+
+describe('join page catalogs', () => {
+  it('keeps Portuguese and Spanish keys aligned with English', () => {
+    const keys = Object.keys(JOIN_MESSAGES.en).sort();
+    expect(Object.keys(JOIN_MESSAGES.pt).sort()).toEqual(keys);
+    expect(Object.keys(JOIN_MESSAGES.es).sort()).toEqual(keys);
   });
 });
