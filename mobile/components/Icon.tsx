@@ -10,6 +10,7 @@ const ICONS = {
   library: { ios: 'books.vertical', android: 'library_books', web: 'library_books' },
   add: { ios: 'plus', android: 'add', web: 'add' },
   account: { ios: 'person.circle', android: 'person', web: 'person' },
+  back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
   collapse: { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' },
   expand: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   show: { ios: 'eye', android: 'visibility', web: 'visibility' },

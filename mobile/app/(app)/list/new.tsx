@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { CurrencyField } from '@/components/CurrencyField';
-import { PrimaryButton, Screen, TextField, Title } from '@/components/ui';
+import { IconButton } from '@/components/Icon';
+import { GhostButton, PrimaryButton, Screen, TextField, Title, useTheme } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { hostCreateList } from '@/lib/host-actions';
 import { translateError, useI18n } from '@/lib/i18n';
@@ -11,11 +12,20 @@ import { translateError, useI18n } from '@/lib/i18n';
 export default function NewListScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const theme = useTheme();
   const { t } = useI18n();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [currency, setCurrency] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  function goBack() {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace('/(app)/(tabs)');
+  }
 
   async function onCreate() {
     if (!name.trim()) {
@@ -39,8 +49,11 @@ export default function NewListScreen() {
   }
 
   return (
-    <Screen variant="form">
+    <Screen variant="form" inset>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        <View style={{ marginLeft: -8, marginBottom: 4 }}>
+          <IconButton name="back" label={t('goBack')} color={theme.text} onPress={goBack} />
+        </View>
         <Title>{t('newGroceryList')}</Title>
         <TextField
           label={t('name')}
@@ -59,6 +72,7 @@ export default function NewListScreen() {
         />
         <CurrencyField value={currency} onChange={setCurrency} />
         <PrimaryButton label={t('createList')} onPress={() => void onCreate()} loading={loading} />
+        <GhostButton label={t('cancel')} onPress={goBack} />
       </ScrollView>
     </Screen>
   );
