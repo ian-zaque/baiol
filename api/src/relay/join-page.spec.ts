@@ -25,12 +25,16 @@ describe('joinPageHtml', () => {
 
   it('lets the guest change the page language', () => {
     const html = joinPageHtml('tok-123');
-    expect(html).toContain('id="language"');
+    expect(html).toContain('id="language-open"');
+    expect(html).toContain('id="language-sheet"');
+    expect(html).toContain('class="lang-option"');
+    expect(html).toContain('data-locale="pt"');
     expect(html).toContain('Português');
     expect(html).toContain('Español');
     expect(html).toContain('Lista compartilhada');
     expect(html).toContain('Lista compartida');
     expect(html).toContain('baiol.language.v1');
+    expect(html).not.toContain('<select id="language">');
   });
 });
 

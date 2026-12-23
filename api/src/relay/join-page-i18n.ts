@@ -12,6 +12,7 @@ export const JOIN_LANGUAGE_STORE_KEY = 'baiol.language.v1';
 
 const en = {
   language: 'Language',
+  languageSavedHint: 'Baiol always opens in the language you choose here.',
   guestOnline: 'Online',
   guestOffline: 'Offline',
   guestDeleted: 'Deleted',
@@ -75,6 +76,7 @@ export const JOIN_MESSAGES: Record<JoinLocale, Record<JoinMessageKey, string>> =
   en,
   pt: {
     language: 'Idioma',
+    languageSavedHint: 'O Baiol sempre abre no idioma que você escolher aqui.',
     guestOnline: 'Online',
     guestOffline: 'Offline',
     guestDeleted: 'Excluída',
@@ -135,6 +137,7 @@ export const JOIN_MESSAGES: Record<JoinLocale, Record<JoinMessageKey, string>> =
   },
   es: {
     language: 'Idioma',
+    languageSavedHint: 'Baiol siempre se abre en el idioma que elijas aquí.',
     guestOnline: 'En línea',
     guestOffline: 'Desconectado',
     guestDeleted: 'Eliminada',

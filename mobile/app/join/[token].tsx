@@ -46,7 +46,10 @@ export default function JoinListScreen() {
           ),
         }}
       />
-      <Sheet visible={languageOpen} onClose={() => setLanguageOpen(false)}>
+      <Sheet
+        visible={languageOpen}
+        onClose={() => setLanguageOpen(false)}
+        background={theme.background}>
         <Title>{t('language')}</Title>
         <Body>{t('languageSavedHint')}</Body>
         <LanguagePicker

@@ -14,7 +14,7 @@ export function joinPageHtml(token: string): string {
   ).join('');
   const languageOptions = JOIN_LANGUAGE_OPTIONS.map(
     (option) =>
-      `<option value="${escapeHtml(option.locale)}">${escapeHtml(option.nativeName)}</option>`,
+      `<button type="button" class="lang-option" data-locale="${escapeHtml(option.locale)}" aria-pressed="false"><span>${escapeHtml(option.nativeName)}</span><span class="lang-check" aria-hidden="true">✓</span></button>`,
   ).join('');
 
   return `<!doctype html>
@@ -30,8 +30,6 @@ export function joinPageHtml(token: string): string {
       header { padding: 16px; border-bottom: 1px solid #282828; background: #181818; }
       .header-row { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
       .header-copy { min-width: 0; flex: 1; }
-      .lang { margin: 0; min-width: 148px; }
-      .lang select { width: 100%; }
       .status { font-weight: 800; font-size: 13px; letter-spacing: 0.4px; }
       .status.online { color: #1AADEA; }
       .status.offline { color: #B3B3B3; }
@@ -54,6 +52,19 @@ export function joinPageHtml(token: string): string {
       button.primary { background: #1AADEA; color: #fff; width: 100%; margin-top: 12px; }
       button.ghost { background: #282828; color: #fff; }
       button.danger { background: transparent; color: #F3727F; }
+      .lang { margin: 0; min-width: 148px; background: #2A2A2A; color: #fff; border-radius: 10px; padding: 10px 12px; text-align: left; }
+      .lang span { display: block; color: #B3B3B3; font-size: 12px; font-weight: 700; }
+      .lang strong { display: block; margin-top: 4px; font-size: 16px; }
+      .sheet { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.72); }
+      .sheet.hidden { display: none; }
+      .sheet-card { width: 100%; max-width: 480px; background: #121212; border-radius: 12px; padding: 20px; }
+      .sheet-card h2 { margin: 0 0 8px; font-size: 32px; letter-spacing: -0.8px; }
+      .sheet-card p { margin: 0 0 20px; color: #B3B3B3; font-size: 16px; line-height: 22px; }
+      .lang-options { display: flex; flex-direction: column; gap: 8px; }
+      .lang-option { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 0; padding: 16px; border-radius: 8px; background: #181818; color: #fff; font-size: 18px; font-weight: 700; text-align: left; }
+      .lang-option:hover, .lang-option.selected { background: #282828; }
+      .lang-check { color: #1AADEA; font-size: 22px; line-height: 1; visibility: hidden; }
+      .lang-option.selected .lang-check { visibility: visible; }
       .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
       .people { color: #B3B3B3; font-size: 13px; margin-top: 8px; }
       .hidden { display: none; }
@@ -68,12 +79,19 @@ export function joinPageHtml(token: string): string {
           <p id="status-detail" class="detail">The host is offline. Keep this page open; the list returns when the host opens Baiol.</p>
           <p id="people" class="people"></p>
         </div>
-        <label class="lang" for="language">
+        <button type="button" class="lang" id="language-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="language-sheet">
           <span id="language-label">Language</span>
-          <select id="language">${languageOptions}</select>
-        </label>
+          <strong id="language-current">English</strong>
+        </button>
       </div>
     </header>
+    <div id="language-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="language-sheet-title">
+      <div class="sheet-card">
+        <h2 id="language-sheet-title">Language</h2>
+        <p id="language-sheet-hint">Baiol always opens in the language you choose here.</p>
+        <div class="lang-options" id="language-options">${languageOptions}</div>
+      </div>
+    </div>
     <main>
       <h1 id="list-name">Shared list</h1>
       <p id="list-description" class="muted"></p>
@@ -158,7 +176,12 @@ export function joinPageHtml(token: string): string {
       const renameBox = document.getElementById('rename-box');
       const renameInput = document.getElementById('rename-input');
       const errorEl = document.getElementById('page-error');
-      const languageSelect = document.getElementById('language');
+      const languageOpen = document.getElementById('language-open');
+      const languageSheet = document.getElementById('language-sheet');
+      const languageOptions = document.getElementById('language-options');
+      const languageNames = ${embedJson(
+        Object.fromEntries(JOIN_LANGUAGE_OPTIONS.map((option) => [option.locale, option.nativeName])),
+      )};
       let list = null;
       let status = 'offline';
       let people = [];
@@ -242,10 +265,26 @@ export function joinPageHtml(token: string): string {
         select.value = current;
       }
 
+      function setLanguageOpen(open) {
+        languageSheet.classList.toggle('hidden', !open);
+        languageOpen.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+
+      function applyLanguageOptions() {
+        document.getElementById('language-current').textContent = languageNames[locale] || languageNames.en;
+        for (const button of languageOptions.querySelectorAll('[data-locale]')) {
+          const selected = button.getAttribute('data-locale') === locale;
+          button.classList.toggle('selected', selected);
+          button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        }
+      }
+
       function applyChrome() {
         document.documentElement.lang = htmlLangs[locale] || 'en';
-        languageSelect.value = locale;
         document.getElementById('language-label').textContent = t('language');
+        document.getElementById('language-sheet-title').textContent = t('language');
+        document.getElementById('language-sheet-hint').textContent = t('languageSavedHint');
+        applyLanguageOptions();
         document.getElementById('rename-label').textContent = t('listName');
         document.getElementById('rename-save').textContent = t('saveName');
         document.getElementById('add-title').textContent = t('addItem');
@@ -527,14 +566,24 @@ export function joinPageHtml(token: string): string {
         }
       });
 
-      languageSelect.addEventListener('change', () => {
-        const next = languageSelect.value;
+      languageOpen.addEventListener('click', () => setLanguageOpen(true));
+      languageSheet.addEventListener('click', (event) => {
+        if (event.target === languageSheet) setLanguageOpen(false);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') setLanguageOpen(false);
+      });
+      languageOptions.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-locale]');
+        if (!button) return;
+        const next = button.getAttribute('data-locale');
         if (next !== 'en' && next !== 'pt' && next !== 'es') return;
         locale = next;
         try {
           localStorage.setItem(languageStoreKey, locale);
         } catch (error) {}
         applyChrome();
+        setLanguageOpen(false);
       });
 
       const guest = guestIdentity();

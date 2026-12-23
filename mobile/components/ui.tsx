@@ -324,10 +324,12 @@ export function Sheet({
   visible,
   onClose,
   children,
+  background,
 }: {
   visible: boolean;
   onClose: () => void;
   children: ReactNode;
+  background?: string;
 }) {
   const theme = useTheme();
   const { height } = useLayout();
@@ -338,7 +340,7 @@ export function Sheet({
         <View
           style={[
             styles.sheetCard,
-            { backgroundColor: theme.card, maxHeight: Math.min(height * 0.88, 720) },
+            { backgroundColor: background ?? theme.card, maxHeight: Math.min(height * 0.88, 720) },
           ]}>
           {children}
         </View>
