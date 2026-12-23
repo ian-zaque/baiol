@@ -1,3 +1,4 @@
+import { placeholdersFor } from '@/lib/catalog';
 import { en, es, messages, pt, type MessageKey } from '@/lib/i18n/messages';
 
 export const LOCALES = ['en', 'pt', 'es'] as const;
@@ -34,8 +35,29 @@ export function applyLocale(locale: Locale) {
   currentLocale = locale;
 }
 
+const PLACEHOLDER_KEYS: Partial<Record<MessageKey, keyof ReturnType<typeof placeholdersFor>>> = {
+  placeholderListName: 'listName',
+  placeholderListDescription: 'listDescription',
+  placeholderItemName: 'itemName',
+  placeholderItemDescription: 'itemDescription',
+  placeholderItemAmount: 'itemAmount',
+  currencySearch: 'currencySearch',
+  emptyLists: 'emptyLists',
+  emptyItems: 'emptyItems',
+  libraryBlurb: 'libraryBlurb',
+  shareBlurb: 'shareBlurb',
+  guestOfflineMessage: 'guestOffline',
+  guestDeletedMessage: 'guestDeleted',
+  guestOnline: 'guestOnline',
+  guestOffline: 'guestOfflineLabel',
+  guestDeleted: 'guestDeletedLabel',
+};
+
 export function t(key: MessageKey, vars?: Record<string, string | number>): string {
-  const template = catalogs[currentLocale][key] ?? messages.en[key] ?? key;
+  const placeholderKey = PLACEHOLDER_KEYS[key];
+  const template = placeholderKey
+    ? placeholdersFor(currentLocale)[placeholderKey]
+    : (catalogs[currentLocale][key] ?? messages.en[key] ?? key);
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (_, name: string) =>
     vars[name] === undefined ? `{${name}}` : String(vars[name]),
@@ -69,6 +91,10 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   'Only the host can delete this list.': 'errorHostOnlyDelete',
   'Host credentials do not match': 'errorHostCredentials',
   'Only the host can answer list requests': 'errorHostOnlyAnswer',
+  'Unknown grocery type': 'errorUnknownGroceryType',
+  'This list already has the maximum number of items.': 'errorListItemLimit',
+  'Too many requests. Wait a moment and try again.': 'errorTooManyRequests',
+  'Baiol could not read the lists saved on this device.': 'hostStoreCorrupt',
 };
 
 export function translateError(message?: string | null): string {

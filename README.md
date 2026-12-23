@@ -26,9 +26,6 @@ cp mobile/.env.example mobile/.env
 In `api/.env`:
 
 - `PORT` — API listen port
-- `APP_SCHEME` — app URL scheme, matching `scheme` in `mobile/app.json`
-- `API_PUBLIC_URL` — public address of this API
-- `WEB_APP_URL` — optional Expo web origin; browser share links open on the API at `/join/:token`
 
 In `mobile/.env`:
 

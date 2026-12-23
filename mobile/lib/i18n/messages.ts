@@ -121,6 +121,10 @@ export const en = {
   errorHostOnlyDelete: 'Only the host can delete this list.',
   errorHostCredentials: 'Host credentials do not match',
   errorHostOnlyAnswer: 'Only the host can answer list requests',
+  errorUnknownGroceryType: 'Unknown grocery type',
+  errorListItemLimit: 'This list already has the maximum number of items.',
+  errorTooManyRequests: 'Too many requests. Wait a moment and try again.',
+  hostStoreCorrupt: 'Baiol could not read the lists saved on this device.',
 
   notFound: 'Not found',
   screenDoesNotExist: 'This screen does not exist.',
@@ -319,6 +323,10 @@ export const pt: Record<MessageKey, string> = {
   errorHostOnlyDelete: 'Somente o anfitrião pode excluir esta lista.',
   errorHostCredentials: 'As credenciais do anfitrião não conferem',
   errorHostOnlyAnswer: 'Somente o anfitrião pode responder pedidos da lista',
+  errorUnknownGroceryType: 'Tipo de compra desconhecido',
+  errorListItemLimit: 'Esta lista já tem o número máximo de itens.',
+  errorTooManyRequests: 'Muitos pedidos. Espere um momento e tente de novo.',
+  hostStoreCorrupt: 'O Baiol não conseguiu ler as listas salvas neste aparelho.',
 
   notFound: 'Não encontrado',
   screenDoesNotExist: 'Esta tela não existe.',
@@ -514,6 +522,10 @@ export const es: Record<MessageKey, string> = {
   errorHostOnlyDelete: 'Solo el anfitrión puede eliminar esta lista.',
   errorHostCredentials: 'Las credenciales del anfitrión no coinciden',
   errorHostOnlyAnswer: 'Solo el anfitrión puede responder solicitudes de la lista',
+  errorUnknownGroceryType: 'Tipo de compra desconocido',
+  errorListItemLimit: 'Esta lista ya tiene el número máximo de artículos.',
+  errorTooManyRequests: 'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.',
+  hostStoreCorrupt: 'Baiol no pudo leer las listas guardadas en este dispositivo.',
 
   notFound: 'No encontrado',
   screenDoesNotExist: 'Esta pantalla no existe.',

@@ -1,8 +1,22 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_CURRENCY_CODE, groceryTypeByCode } from '@/lib/catalog';
+import {
+  DEFAULT_CURRENCY_CODE,
+  groceryTypeByCode,
+  isGroceryTypeCode,
+} from '@/lib/catalog';
 import { ItemValues, PublicItem, PublicList } from '@/lib/types';
 
 export const HOST_STORE_KEY = 'baiol.owner.v1';
+export const HOST_STORE_CORRUPT_KEY = 'baiol.owner.v1.corrupt';
+export const MAX_LIST_ITEMS = 500;
+export const MAX_DELETED_TOKENS = 100;
+
+export class HostStoreCorruptError extends Error {
+  constructor() {
+    super('Baiol could not read the lists saved on this device.');
+    this.name = 'HostStoreCorruptError';
+  }
+}
 
 export type StorageAdapter = {
   getItem(key: string): Promise<string | null>;
@@ -91,7 +105,14 @@ function emptyState(): HostState {
   };
 }
 
-function normalizeItem(item: Partial<HostItem> & { name?: string }): HostItem {
+function normalizeItem(
+  item: Partial<HostItem> & { name?: string },
+  options?: { rejectUnknownType?: boolean },
+): HostItem {
+  const groceryType = item.grocery_type_code ?? null;
+  if (options?.rejectUnknownType && !isGroceryTypeCode(groceryType)) {
+    throw new Error('Unknown grocery type');
+  }
   return {
     id: item.id || newId(),
     name: (item.name ?? '').trim(),
@@ -99,8 +120,34 @@ function normalizeItem(item: Partial<HostItem> & { name?: string }): HostItem {
     amount: item.amount ?? '',
     price: Number(item.price ?? 0) || 0,
     checked: Boolean(item.checked),
-    grocery_type_code: item.grocery_type_code ?? null,
+    grocery_type_code: isGroceryTypeCode(groceryType) ? groceryType : null,
   };
+}
+
+function normalizeList(raw: unknown): HostList | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const list = raw as Partial<HostList>;
+  if (!list.id || !list.shareToken || typeof list.name !== 'string') return null;
+  const items = Array.isArray(list.items)
+    ? list.items
+        .map((item) => normalizeItem(item ?? {}))
+        .filter((item) => item.name)
+        .slice(0, MAX_LIST_ITEMS)
+    : [];
+  return {
+    id: String(list.id),
+    name: list.name.trim() || 'List',
+    description: typeof list.description === 'string' ? list.description : '',
+    currency: resolveCurrency(list.currency),
+    shareToken: String(list.shareToken),
+    created_at: typeof list.created_at === 'string' ? list.created_at : nowIso(),
+    updated_at: typeof list.updated_at === 'string' ? list.updated_at : nowIso(),
+    items,
+  };
+}
+
+function capDeletedTokens(tokens: string[]) {
+  return uniqueTokens(tokens).slice(-MAX_DELETED_TOKENS);
 }
 
 async function readState(): Promise<HostState> {
@@ -113,16 +160,33 @@ async function readState(): Promise<HostState> {
   }
   try {
     const parsed = JSON.parse(raw) as Partial<HostState>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new HostStoreCorruptError();
+    }
+    if (parsed.lists != null && !Array.isArray(parsed.lists)) {
+      throw new HostStoreCorruptError();
+    }
+    const lists = (parsed.lists ?? [])
+      .map((entry) => normalizeList(entry))
+      .filter((entry): entry is HostList => Boolean(entry));
     memory = {
       ownerId: parsed.ownerId || newId(),
       ownerSecret: parsed.ownerSecret || newToken(),
-      lists: Array.isArray(parsed.lists) ? parsed.lists : [],
-      deletedShareTokens: Array.isArray(parsed.deletedShareTokens)
-        ? parsed.deletedShareTokens
-        : [],
+      lists,
+      deletedShareTokens: capDeletedTokens(
+        Array.isArray(parsed.deletedShareTokens) ? parsed.deletedShareTokens : [],
+      ),
     };
-  } catch {
-    memory = emptyState();
+    if (!parsed.ownerId || !parsed.ownerSecret) {
+      await storage.setItem(HOST_STORE_KEY, JSON.stringify(memory));
+    }
+  } catch (error) {
+    if (error instanceof HostStoreCorruptError) {
+      await storage.setItem(HOST_STORE_CORRUPT_KEY, raw);
+      throw error;
+    }
+    await storage.setItem(HOST_STORE_CORRUPT_KEY, raw);
+    throw new HostStoreCorruptError();
   }
   return memory;
 }
@@ -259,7 +323,7 @@ export async function deleteHostList(id: string): Promise<void> {
     await writeState({
       ...state,
       lists: state.lists.filter((entry) => entry.id !== id),
-      deletedShareTokens: uniqueTokens([...state.deletedShareTokens, list.shareToken]),
+      deletedShareTokens: capDeletedTokens([...state.deletedShareTokens, list.shareToken]),
     });
   });
 }
@@ -280,7 +344,7 @@ export async function rotateHostShareToken(id: string): Promise<PublicList> {
     await writeState({
       ...state,
       lists,
-      deletedShareTokens: uniqueTokens([...state.deletedShareTokens, current.shareToken]),
+      deletedShareTokens: capDeletedTokens([...state.deletedShareTokens, current.shareToken]),
     });
     return toPublicList(next);
   });
@@ -291,13 +355,19 @@ export async function createHostItem(listId: string, values: ItemValues): Promis
     const state = await readState();
     const index = state.lists.findIndex((entry) => entry.id === listId);
     if (index < 0) throw new Error('List not found');
-    const item = normalizeItem({
-      ...values,
-      id: newId(),
-      checked: values.checked ?? false,
-    });
+    const item = normalizeItem(
+      {
+        ...values,
+        id: newId(),
+        checked: values.checked ?? false,
+      },
+      { rejectUnknownType: true },
+    );
     if (!item.name) throw new Error('Name required');
     const current = state.lists[index];
+    if (current.items.length >= MAX_LIST_ITEMS) {
+      throw new Error('This list already has the maximum number of items.');
+    }
     const next: HostList = {
       ...current,
       items: [...current.items, item],
@@ -331,12 +401,15 @@ export async function updateHostItem(
     const itemIndex = current.items.findIndex((entry) => entry.id === itemId);
     if (itemIndex < 0) throw new Error('Item not found');
     const previous = current.items[itemIndex];
-    const item = normalizeItem({
-      ...previous,
-      ...values,
-      id: previous.id,
-      name: values.name ?? previous.name,
-    });
+    const item = normalizeItem(
+      {
+        ...previous,
+        ...values,
+        id: previous.id,
+        name: values.name ?? previous.name,
+      },
+      { rejectUnknownType: true },
+    );
     if (!item.name) throw new Error('Name required');
     const items = [...current.items];
     items[itemIndex] = item;

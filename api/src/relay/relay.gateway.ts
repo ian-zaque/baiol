@@ -11,11 +11,14 @@ import {
 import { Server, Socket } from 'socket.io';
 import { dinosaurNickname } from './dinosaur-names';
 import { RelayError, RelayService } from './relay.service';
-import type {
-  ListStatus,
-  RegisteredList,
-  RpcMethod,
-  RpcResult,
+import {
+  HOST_PRESENCE_ID,
+  MAX_HOST_LISTS,
+  MAX_TOKEN_BATCH,
+  type ListStatus,
+  type RegisteredList,
+  type RpcMethod,
+  type RpcResult,
 } from './relay.types';
 
 type SocketRole = 'host' | 'guest';
@@ -119,11 +122,14 @@ export class RelayGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     if (socketData(client).role !== 'host') return { ok: false };
     const previous = new Set(this.relay.tokensForHostSocket(client.id));
-    const tokens = this.relay.registerLists(client.id, body?.lists ?? []);
+    const lists = Array.isArray(body?.lists)
+      ? body.lists.slice(0, MAX_HOST_LISTS)
+      : [];
+    const tokens = this.relay.registerLists(client.id, lists);
     for (const token of tokens) {
       void client.join(roomName(token));
       this.relay.addPresence(token, client.id, {
-        id: String(socketData(client).ownerId),
+        id: HOST_PRESENCE_ID,
         email: '',
         display_name: 'Host',
       });
@@ -146,9 +152,15 @@ export class RelayGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() body: { tokens?: string[] },
   ) {
     if (socketData(client).role !== 'host') return { ok: false };
-    const marked = this.relay.announceDeleted(client.id, body?.tokens ?? []);
+    const tokens = Array.isArray(body?.tokens)
+      ? body.tokens.slice(0, MAX_TOKEN_BATCH)
+      : [];
+    const marked = this.relay.announceDeleted(client.id, tokens);
     for (const token of marked) {
+      void client.leave(roomName(token));
+      this.relay.leavePresence(client.id, token);
       this.broadcastStatus(token, 'deleted');
+      this.emitPresence(token);
     }
     return { ok: true, tokens: marked };
   }
@@ -168,7 +180,11 @@ export class RelayGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @ConnectedSocket() client: Socket,
     @MessageBody() body: { token?: string; list?: unknown },
   ) {
-    if (socketData(client).role !== 'host' || !body?.token) {
+    if (
+      socketData(client).role !== 'host' ||
+      !body?.token ||
+      !this.relay.ownsToken(client.id, body.token)
+    ) {
       return { ok: false };
     }
     this.server.to(roomName(body.token)).emit('list.updated', {

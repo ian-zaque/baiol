@@ -45,6 +45,8 @@ export default function ListsScreen() {
         <Body>{t('libraryBlurb')}</Body>
         {lists.isLoading ? (
           <ActivityIndicator color={theme.tint} style={{ marginTop: 24 }} />
+        ) : lists.error ? (
+          <Body>{t('hostStoreCorrupt')}</Body>
         ) : (lists.data ?? []).length === 0 ? (
           <Body>{t('emptyLists')}</Body>
         ) : (

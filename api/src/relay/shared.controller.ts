@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpException,
   Param,
   Patch,
@@ -16,6 +17,7 @@ import {
   UpdateSharedItemDto,
   UpdateSharedListDto,
 } from './dto';
+import { RateLimitService } from './rate-limit';
 import { RelayGateway } from './relay.gateway';
 import { RelayError, RelayService } from './relay.service';
 
@@ -24,10 +26,12 @@ export class SharedController {
   constructor(
     private readonly relay: RelayService,
     private readonly gateway: RelayGateway,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   @Get(':token/status')
-  status(@Param('token') token: string) {
+  status(@Param('token') token: string, @Req() req: Request) {
+    this.limit(req, token);
     return { status: this.relay.statusOf(token) };
   }
 
@@ -37,6 +41,7 @@ export class SharedController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
+    this.limit(req, token);
     const accept = req.headers.accept ?? '';
     if (accept.includes('text/html')) {
       res.redirect(`/join/${encodeURIComponent(token)}`);
@@ -55,16 +60,22 @@ export class SharedController {
   async update(
     @Param('token') token: string,
     @Body() dto: UpdateSharedListDto,
+    @Req() req: Request,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.proxy(token, 'updateList', dto);
+    this.limit(req, token);
+    return this.proxy(token, 'updateList', withIdempotency(dto, idempotencyKey));
   }
 
   @Post(':token/items')
   async createItem(
     @Param('token') token: string,
     @Body() dto: CreateSharedItemDto,
+    @Req() req: Request,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.proxy(token, 'createItem', dto);
+    this.limit(req, token);
+    return this.proxy(token, 'createItem', withIdempotency(dto, idempotencyKey));
   }
 
   @Patch(':token/items/:itemId')
@@ -72,25 +83,46 @@ export class SharedController {
     @Param('token') token: string,
     @Param('itemId') itemId: string,
     @Body() dto: UpdateSharedItemDto,
+    @Req() req: Request,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.proxy(token, 'updateItem', { itemId, ...dto });
+    this.limit(req, token);
+    return this.proxy(
+      token,
+      'updateItem',
+      withIdempotency({ itemId, ...dto }, idempotencyKey),
+    );
   }
 
   @Delete(':token/items/:itemId')
   async removeItem(
     @Param('token') token: string,
     @Param('itemId') itemId: string,
+    @Req() req: Request,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    await this.proxy(token, 'deleteItem', { itemId });
+    this.limit(req, token);
+    await this.proxy(
+      token,
+      'deleteItem',
+      withIdempotency({ itemId }, idempotencyKey),
+    );
     return { ok: true };
   }
 
   @Delete(':token')
-  removeList() {
+  removeList(@Req() req: Request, @Param('token') token: string) {
+    this.limit(req, token);
     throw new HttpException(
       { status: 'forbidden', message: 'Only the host can delete this list.' },
       403,
     );
+  }
+
+  private limit(req: Request, token: string) {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    this.rateLimit.hit(`ip:${ip}`);
+    this.rateLimit.hit(`token:${token}`);
   }
 
   private async proxy(
@@ -126,4 +158,13 @@ export class SharedController {
       503,
     );
   }
+}
+
+function withIdempotency<T extends object>(
+  payload: T,
+  idempotencyKey?: string,
+) {
+  const key = idempotencyKey?.trim();
+  if (!key) return payload;
+  return { ...payload, idempotencyKey: key.slice(0, 80) };
 }

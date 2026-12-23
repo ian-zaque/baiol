@@ -1,5 +1,12 @@
 import catalog from '../data/catalog.json';
-import { currencies, groceryTypeByCode, groceryTypes, placeholders } from './catalog';
+import {
+  currencies,
+  groceryTypeByCode,
+  groceryTypes,
+  placeholders,
+  placeholdersFor,
+} from './catalog';
+import { applyLocale, t } from './i18n/translate';
 
 describe('catalog json', () => {
   it('includes grocery types with unique codes', () => {
@@ -12,10 +19,20 @@ describe('catalog json', () => {
 
   it('includes currencies and placeholders used by the UI', () => {
     expect(currencies.some((currency) => currency.code === 'BRL')).toBe(true);
-    expect(placeholders.listName).toBeTruthy();
-    expect(placeholders.itemAmount).toBeTruthy();
-    expect(placeholders.emptyItems).toBeTruthy();
-    expect(placeholders.guestOffline).toBeTruthy();
-    expect(placeholders.guestDeleted).toBeTruthy();
+    expect(placeholders.en.listName).toBeTruthy();
+    expect(placeholders.en.itemAmount).toBeTruthy();
+    expect(placeholders.en.emptyItems).toBeTruthy();
+    expect(placeholders.en.guestOffline).toBeTruthy();
+    expect(placeholders.en.guestDeleted).toBeTruthy();
+    expect(placeholdersFor('pt').listName).toBe('Compras de outubro');
+  });
+
+  it('feeds UI placeholders from catalog.json', () => {
+    applyLocale('en');
+    expect(t('placeholderListName')).toBe(catalog.placeholders.en.listName);
+    expect(t('placeholderItemAmount')).toBe(catalog.placeholders.en.itemAmount);
+    applyLocale('pt');
+    expect(t('placeholderListName')).toBe(catalog.placeholders.pt.listName);
+    applyLocale('en');
   });
 });

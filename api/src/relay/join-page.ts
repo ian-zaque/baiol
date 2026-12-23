@@ -1,30 +1,16 @@
+import { GROCERY_TYPE_CODES } from './grocery-types';
 import {
   JOIN_LANGUAGE_OPTIONS,
   JOIN_LANGUAGE_STORE_KEY,
   JOIN_MESSAGES,
 } from './join-page-i18n';
 
-const GROCERY_TYPES = [
-  'meat',
-  'protein',
-  'dairy',
-  'bakery',
-  'fruits',
-  'vegetables',
-  'grains',
-  'canned_foods',
-  'condiments',
-  'snacks',
-  'beverages',
-  'household',
-  'personal_care',
-  'other',
-] as const;
+const GROCERY_TYPES = GROCERY_TYPE_CODES;
 
 export function joinPageHtml(token: string): string {
   const typeOptions = GROCERY_TYPES.map(
     (code) =>
-      `<option value="${escapeHtml(code)}">${escapeHtml(JOIN_MESSAGES.en[`grocery.${code}`])}</option>`,
+      `<option value="${escapeHtml(code)}">${escapeHtml(JOIN_MESSAGES.en[`grocery.${code}` as keyof typeof JOIN_MESSAGES.en])}</option>`,
   ).join('');
   const languageOptions = JOIN_LANGUAGE_OPTIONS.map(
     (option) =>
@@ -100,6 +86,26 @@ export function joinPageHtml(token: string): string {
       </div>
       <div id="items" class="card"></div>
       <p id="total" class="total"></p>
+      <form id="edit-form" class="card hidden">
+        <strong id="edit-title">Update item</strong>
+        <label for="edit-name" id="edit-name-label">Name</label>
+        <input id="edit-name" maxlength="120" required />
+        <label for="edit-amount" id="edit-amount-label">Amount</label>
+        <input id="edit-amount" maxlength="80" />
+        <label for="edit-price" id="edit-price-label">Price</label>
+        <input id="edit-price" inputmode="decimal" />
+        <label for="edit-type" id="edit-type-label">Type</label>
+        <select id="edit-type">
+          <option value="">No type</option>
+          ${typeOptions}
+        </select>
+        <label for="edit-description" id="edit-description-label">Description</label>
+        <textarea id="edit-description" maxlength="500" rows="2"></textarea>
+        <div class="actions">
+          <button class="primary" id="edit-save" type="submit">Save</button>
+          <button class="ghost" id="edit-cancel" type="button">Cancel</button>
+        </div>
+      </form>
       <form id="add-form" class="card hidden">
         <strong id="add-title">Add item</strong>
         <label for="item-name" id="item-name-label">Name</label>
@@ -135,6 +141,9 @@ export function joinPageHtml(token: string): string {
         'The host is offline. Open Baiol on the host device.': 'errorHostOffline',
         'Unknown request': 'errorUnknownRequest',
         'Only the host can delete this list.': 'errorHostOnlyDelete',
+        'Unknown grocery type': 'errorUnknownGroceryType',
+        'This list already has the maximum number of items.': 'errorListItemLimit',
+        'Too many requests. Wait a moment and try again.': 'errorTooManyRequests',
       };
       const statusEl = document.getElementById('status');
       const detailEl = document.getElementById('status-detail');
@@ -144,6 +153,8 @@ export function joinPageHtml(token: string): string {
       const itemsEl = document.getElementById('items');
       const totalEl = document.getElementById('total');
       const addForm = document.getElementById('add-form');
+      const editForm = document.getElementById('edit-form');
+      let editingId = null;
       const renameBox = document.getElementById('rename-box');
       const renameInput = document.getElementById('rename-input');
       const errorEl = document.getElementById('page-error');
@@ -214,8 +225,8 @@ export function joinPageHtml(token: string): string {
         }
       }
 
-      function fillTypeOptions() {
-        const select = document.getElementById('item-type');
+      function fillTypeOptions(selectId) {
+        const select = document.getElementById(selectId || 'item-type');
         const current = select.value;
         select.replaceChildren();
         const empty = document.createElement('option');
@@ -244,7 +255,16 @@ export function joinPageHtml(token: string): string {
         document.getElementById('item-type-label').textContent = t('type');
         document.getElementById('item-description-label').textContent = t('description');
         document.getElementById('add-submit').textContent = t('addItem');
-        fillTypeOptions();
+        document.getElementById('edit-title').textContent = t('updateItem');
+        document.getElementById('edit-name-label').textContent = t('name');
+        document.getElementById('edit-amount-label').textContent = t('amount');
+        document.getElementById('edit-price-label').textContent = t('price');
+        document.getElementById('edit-type-label').textContent = t('type');
+        document.getElementById('edit-description-label').textContent = t('description');
+        document.getElementById('edit-save').textContent = t('save');
+        document.getElementById('edit-cancel').textContent = t('cancel');
+        fillTypeOptions('item-type');
+        fillTypeOptions('edit-type');
         setStatus(status);
         renderPeople();
         render();
@@ -265,6 +285,15 @@ export function joinPageHtml(token: string): string {
         const canEdit = next === 'online';
         addForm.classList.toggle('hidden', !canEdit);
         renameBox.classList.toggle('hidden', !canEdit);
+        if (!canEdit) {
+          editForm.classList.add('hidden');
+          editingId = null;
+        }
+        if (next === 'deleted') {
+          list = null;
+        }
+        itemsEl.classList.toggle('hidden', next === 'deleted');
+        totalEl.classList.toggle('hidden', next === 'deleted');
       }
 
       function renderPeople() {
@@ -328,7 +357,7 @@ export function joinPageHtml(token: string): string {
             edit.type = 'button';
             edit.className = 'ghost';
             edit.textContent = t('edit');
-            edit.addEventListener('click', () => editItem(item));
+            edit.addEventListener('click', () => startEdit(item));
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'danger';
@@ -343,10 +372,18 @@ export function joinPageHtml(token: string): string {
         totalEl.textContent = items.length ? t('total') + ' ' + money(total, list.currency) : '';
       }
 
+      function mutationKey() {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        return 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      }
+
       async function api(path, init) {
         const headers = new Headers(init && init.headers);
         headers.set('Accept', 'application/json');
         if (init && init.body) headers.set('Content-Type', 'application/json');
+        if (init && init.method && init.method !== 'GET') {
+          headers.set('Idempotency-Key', init.idempotencyKey || mutationKey());
+        }
         const response = await fetch(path, Object.assign({}, init, { headers }));
         const body = await response.json().catch(() => ({}));
         if (!response.ok) {
@@ -410,18 +447,20 @@ export function joinPageHtml(token: string): string {
         }
       }
 
-      async function editItem(item) {
-        const name = prompt(t('name'), item.name || '');
-        if (name == null) return;
-        const amount = prompt(t('amount'), item.amount || '');
-        if (amount == null) return;
-        const price = prompt(t('price'), String(item.price || 0));
-        if (price == null) return;
-        await updateItem(item.id, {
-          name: name.trim() || item.name,
-          amount: amount,
-          price: Number(price) || 0,
-        });
+      function startEdit(item) {
+        editingId = item.id;
+        document.getElementById('edit-name').value = item.name || '';
+        document.getElementById('edit-amount').value = item.amount || '';
+        document.getElementById('edit-price').value = String(item.price || 0);
+        document.getElementById('edit-description').value = item.description || '';
+        fillTypeOptions('edit-type');
+        document.getElementById('edit-type').value = (item.grocery_type && item.grocery_type.code) || '';
+        editForm.classList.remove('hidden');
+      }
+
+      function stopEdit() {
+        editingId = null;
+        editForm.classList.add('hidden');
       }
 
       addForm.addEventListener('submit', async (event) => {
@@ -440,12 +479,38 @@ export function joinPageHtml(token: string): string {
             }),
           });
           addForm.reset();
-          fillTypeOptions();
+          fillTypeOptions('item-type');
           render();
         } catch (error) {
           errorEl.textContent = error.message;
+          await refresh();
         }
       });
+
+      editForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!editingId) return;
+        const name = document.getElementById('edit-name').value.trim();
+        if (!name) return;
+        try {
+          list = await api('/shared/' + encodeURIComponent(token) + '/items/' + encodeURIComponent(editingId), {
+            method: 'PATCH',
+            body: JSON.stringify({
+              name: name,
+              amount: document.getElementById('edit-amount').value,
+              price: Number(document.getElementById('edit-price').value) || 0,
+              grocery_type_code: document.getElementById('edit-type').value || null,
+              description: document.getElementById('edit-description').value,
+            }),
+          });
+          stopEdit();
+          render();
+        } catch (error) {
+          errorEl.textContent = error.message;
+          await refresh();
+        }
+      });
+      document.getElementById('edit-cancel').addEventListener('click', stopEdit);
 
       document.getElementById('rename-save').addEventListener('click', async () => {
         const name = renameInput.value.trim();
@@ -458,6 +523,7 @@ export function joinPageHtml(token: string): string {
           render();
         } catch (error) {
           errorEl.textContent = error.message;
+          await refresh();
         }
       });
 
@@ -480,7 +546,10 @@ export function joinPageHtml(token: string): string {
         if (payload && payload.status) {
           setStatus(payload.status);
           if (payload.status === 'online') void refresh();
-          else render();
+          else {
+            if (payload.status === 'deleted') list = null;
+            render();
+          }
         }
       });
       socket.on('list.updated', (payload) => {

@@ -28,3 +28,8 @@ export type RegisteredList = {
   listId: string;
   shareToken: string;
 };
+
+export const HOST_PRESENCE_ID = 'baiol-host';
+export const MAX_HOST_LISTS = 100;
+export const MAX_TOKEN_BATCH = 200;
+export const MAX_LIST_ITEMS = 500;

@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
   ListStatus,
+  MAX_HOST_LISTS,
+  MAX_TOKEN_BATCH,
   PresenceUser,
   RegisteredList,
   RpcMethod,
@@ -12,7 +14,7 @@ import {
 type HostRecord = {
   ownerId: string;
   ownerSecret: string;
-  socketId: string;
+  socketId: string | null;
   tokens: Set<string>;
 };
 
@@ -50,7 +52,7 @@ export class RelayService {
     if (existing && existing.ownerSecret !== ownerSecret) {
       throw new RelayError('Host credentials do not match', 'forbidden', 403);
     }
-    if (existing && existing.socketId !== socketId) {
+    if (existing?.socketId && existing.socketId !== socketId) {
       this.dropHostSocket(existing.socketId, false);
     }
     const record: HostRecord = {
@@ -67,13 +69,16 @@ export class RelayService {
   registerLists(socketId: string, lists: RegisteredList[]) {
     const host = this.hostBySocket(socketId);
     const nextTokens = new Set<string>();
-    for (const list of lists) {
+    const incoming = lists.slice(0, MAX_HOST_LISTS);
+    for (const list of incoming) {
       const token = list.shareToken?.trim();
       if (!token) continue;
-      this.deletedTokens.delete(token);
       const previousOwner = this.tokenOwner.get(token);
       if (previousOwner && previousOwner !== host.ownerId) {
         continue;
+      }
+      if (this.deletedTokens.has(token)) {
+        this.deletedTokens.delete(token);
       }
       this.tokenOwner.set(token, host.ownerId);
       nextTokens.add(token);
@@ -90,17 +95,20 @@ export class RelayService {
   announceDeleted(socketId: string, tokens: string[]) {
     const host = this.hostBySocket(socketId);
     const marked: string[] = [];
-    for (const raw of tokens) {
+    for (const raw of tokens.slice(0, MAX_TOKEN_BATCH)) {
       const token = raw?.trim();
       if (!token) continue;
       const owner = this.tokenOwner.get(token);
       if (owner && owner !== host.ownerId) continue;
       this.deletedTokens.add(token);
-      this.tokenOwner.delete(token);
       host.tokens.delete(token);
       marked.push(token);
     }
     return marked;
+  }
+
+  ownsToken(socketId: string, token: string) {
+    return this.tokensForHostSocket(socketId).includes(token);
   }
 
   statusOf(token: string): ListStatus {
@@ -108,7 +116,7 @@ export class RelayService {
     const ownerId = this.tokenOwner.get(token);
     if (!ownerId) return 'offline';
     const host = this.hostsByOwner.get(ownerId);
-    if (!host || !host.tokens.has(token)) return 'offline';
+    if (!host?.socketId || !host.tokens.has(token)) return 'offline';
     return 'online';
   }
 
@@ -205,6 +213,13 @@ export class RelayService {
     }
     const pending = this.pending.get(body.id);
     if (!pending) return;
+    if (!this.ownsToken(socketId, pending.token)) {
+      throw new RelayError(
+        'Only the host can answer list requests',
+        'forbidden',
+        403,
+      );
+    }
     clearTimeout(pending.timer);
     this.pending.delete(body.id);
     if (body.ok) {
@@ -278,10 +293,7 @@ export class RelayService {
     const host = this.hostsByOwner.get(ownerId);
     if (!host || host.socketId !== socketId) return;
     if (markOffline) {
-      for (const token of host.tokens) {
-        this.tokenOwner.delete(token);
-      }
-      this.hostsByOwner.delete(ownerId);
+      host.socketId = null;
     }
   }
 }

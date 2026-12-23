@@ -27,6 +27,9 @@ export function useSharedList(token?: string) {
         if (error instanceof SharedListError) {
           if (error.status === 'deleted' || error.status === 'offline') {
             setStatus(error.status);
+            if (error.status === 'deleted') {
+              setSnapshot(undefined);
+            }
           }
         }
         throw error;
@@ -41,6 +44,11 @@ export function useSharedList(token?: string) {
 
     const applyStatus = (next: ListStatus) => {
       setStatus(next);
+      if (next === 'deleted') {
+        setSnapshot(undefined);
+        queryClient.removeQueries({ queryKey: ['shared', token] });
+        return;
+      }
       if (next === 'online') {
         void queryClient.invalidateQueries({ queryKey: ['shared', token] });
       }
@@ -88,7 +96,7 @@ export function useSharedList(token?: string) {
     };
   }, [queryClient, token]);
 
-  const list = listQuery.data ?? snapshot;
+  const list = status === 'deleted' ? undefined : (listQuery.data ?? snapshot);
   const displayStatus: ListStatus =
     status === 'deleted' ? 'deleted' : list && status === 'online' ? 'online' : status;
 

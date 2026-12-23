@@ -41,10 +41,19 @@ async function readError(response: Response): Promise<SharedListError> {
   return new SharedListError(message, status, response.status);
 }
 
+function mutationKey() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Content-Type', 'application/json');
   headers.set('Accept', 'application/json');
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    headers.set('Idempotency-Key', mutationKey());
+  }
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
     headers,

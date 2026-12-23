@@ -1,12 +1,15 @@
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
+import { GROCERY_TYPE_CODES } from './grocery-types';
 
 export class UpdateSharedListDto {
   @IsOptional()
@@ -42,7 +45,8 @@ export class CreateSharedItemDto {
 
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => (value === '' ? null : value))
-  @IsString()
+  @ValidateIf((_, value) => value != null)
+  @IsIn(GROCERY_TYPE_CODES)
   grocery_type_code?: string | null;
 
   @IsOptional()
@@ -73,7 +77,8 @@ export class UpdateSharedItemDto {
 
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => (value === '' ? null : value))
-  @IsString()
+  @ValidateIf((_, value) => value != null)
+  @IsIn(GROCERY_TYPE_CODES)
   grocery_type_code?: string | null;
 
   @IsOptional()

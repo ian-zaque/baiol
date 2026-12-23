@@ -71,9 +71,6 @@ Edit `api/.env`:
 
 ```env
 PORT=3000
-APP_SCHEME=baiol
-API_PUBLIC_URL=http://localhost:3000
-WEB_APP_URL=http://localhost:8081
 ```
 
 Start it:
@@ -174,9 +171,6 @@ On the host, set:
 
 ```env
 PORT=3000
-APP_SCHEME=baiol
-API_PUBLIC_URL=https://YOUR-PUBLIC-RELAY
-WEB_APP_URL=https://YOUR-WEB-APP-OR-PLACEHOLDER
 ```
 
 Typical start commands:

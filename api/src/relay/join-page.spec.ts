@@ -15,6 +15,14 @@ describe('joinPageHtml', () => {
     expect(html).toContain('\\u003c/script>');
   });
 
+  it('clears the rendered list when the socket reports deleted', () => {
+    const html = joinPageHtml('tok-123');
+    expect(html).toContain("if (next === 'deleted')");
+    expect(html).toContain('list = null');
+    expect(html).toContain('id="edit-form"');
+    expect(html).toContain('grocery_type_code: document.getElementById(\'edit-type\').value || null');
+  });
+
   it('lets the guest change the page language', () => {
     const html = joinPageHtml('tok-123');
     expect(html).toContain('id="language"');

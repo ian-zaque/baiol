@@ -58,7 +58,7 @@ export default function JoinListScreen() {
         />
       </Sheet>
       <StatusBanner status={status} />
-      {status === 'deleted' && !listQuery.data ? (
+      {status === 'deleted' ? (
         <Screen variant="form">
           <Title>{t('listDeleted')}</Title>
           <Body>{t('guestDeletedMessage')}</Body>
@@ -84,16 +84,31 @@ export default function JoinListScreen() {
               : undefined
           }
           onCreateItem={async (values) => {
-            const list = await api.createSharedItem(token!, values);
-            queryClient.setQueryData(['shared', token], { ...list, status: 'online' });
+            try {
+              const list = await api.createSharedItem(token!, values);
+              queryClient.setQueryData(['shared', token], { ...list, status: 'online' });
+            } catch (error) {
+              await queryClient.invalidateQueries({ queryKey: ['shared', token] });
+              throw error;
+            }
           }}
           onUpdateItem={async (itemId, values) => {
-            const list = await api.updateSharedItem(token!, itemId, values);
-            queryClient.setQueryData(['shared', token], { ...list, status: 'online' });
+            try {
+              const list = await api.updateSharedItem(token!, itemId, values);
+              queryClient.setQueryData(['shared', token], { ...list, status: 'online' });
+            } catch (error) {
+              await queryClient.invalidateQueries({ queryKey: ['shared', token] });
+              throw error;
+            }
           }}
           onDeleteItem={async (itemId) => {
-            await api.deleteSharedItem(token!, itemId);
-            await queryClient.invalidateQueries({ queryKey: ['shared', token] });
+            try {
+              await api.deleteSharedItem(token!, itemId);
+              await queryClient.invalidateQueries({ queryKey: ['shared', token] });
+            } catch (error) {
+              await queryClient.invalidateQueries({ queryKey: ['shared', token] });
+              throw error;
+            }
           }}
         />
       )}

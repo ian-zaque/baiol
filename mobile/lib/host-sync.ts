@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { AppState, AppStateStatus } from 'react-native';
 import { Socket } from 'socket.io-client';
+import { isGroceryTypeCode } from '@/lib/catalog';
 import { shouldHostConnect } from '@/lib/host-link';
 import {
   createHostItemByToken,
@@ -30,6 +31,9 @@ let appStateSub: { remove: () => void } | null = null;
 let storeUnsub: (() => void) | null = null;
 let retryTimer: ReturnType<typeof setInterval> | null = null;
 let connecting = false;
+const appliedMutations = new Map<string, number>();
+const MUTATION_TTL_MS = 10 * 60 * 1000;
+export const HOST_PRESENCE_ID = 'baiol-host';
 const presenceListeners = new Set<(token: string, users: PresenceUser[]) => void>();
 const presenceByToken = new Map<string, PresenceUser[]>();
 const relayListeners = new Set<(connected: boolean) => void>();
@@ -53,6 +57,7 @@ export function startHostSync() {
   }
   retryTimer = setInterval(() => {
     if (!shouldHostConnect(AppState.currentState)) return;
+    if (socket?.connected) return;
     void connectHost();
   }, 4000);
 }
@@ -85,7 +90,6 @@ function setRelayConnected(connected: boolean) {
 async function connectHost() {
   if (!started || !shouldHostConnect(AppState.currentState)) return;
   if (socket?.connected) {
-    await refreshRegistrations();
     return;
   }
   if (socket) {
@@ -94,33 +98,37 @@ async function connectHost() {
   }
   if (connecting) return;
   connecting = true;
-  const state = await loadHostState().finally(() => {
+  try {
+    const state = await loadHostState();
+    if (!started || socket || !shouldHostConnect(AppState.currentState)) return;
+    const next = connectHostSocket({
+      ownerId: state.ownerId,
+      ownerSecret: state.ownerSecret,
+    });
+    socket = next;
+    next.on('connect', () => setRelayConnected(true));
+    next.on('ready', () => {
+      setRelayConnected(true);
+      void refreshRegistrations();
+    });
+    next.on('disconnect', () => setRelayConnected(false));
+    next.on('connect_error', () => setRelayConnected(false));
+    next.on('rpc', (request: RpcRequest) => {
+      void handleRpc(request);
+    });
+    next.on('presence', (payload: { token?: string; users?: PresenceUser[] }) => {
+      if (!payload.token) return;
+      presenceByToken.set(payload.token, payload.users ?? []);
+      for (const listener of presenceListeners) {
+        listener(payload.token, payload.users ?? []);
+      }
+    });
+    next.connect();
+  } catch {
+    setRelayConnected(false);
+  } finally {
     connecting = false;
-  });
-  if (!started || socket || !shouldHostConnect(AppState.currentState)) return;
-  const next = connectHostSocket({
-    ownerId: state.ownerId,
-    ownerSecret: state.ownerSecret,
-  });
-  socket = next;
-  next.on('connect', () => setRelayConnected(true));
-  next.on('ready', () => {
-    setRelayConnected(true);
-    void refreshRegistrations();
-  });
-  next.on('disconnect', () => setRelayConnected(false));
-  next.on('connect_error', () => setRelayConnected(false));
-  next.on('rpc', (request: RpcRequest) => {
-    void handleRpc(request);
-  });
-  next.on('presence', (payload: { token?: string; users?: PresenceUser[] }) => {
-    if (!payload.token) return;
-    presenceByToken.set(payload.token, payload.users ?? []);
-    for (const listener of presenceListeners) {
-      listener(payload.token, payload.users ?? []);
-    }
-  });
-  next.connect();
+  }
 }
 
 function disconnectHost() {
@@ -182,6 +190,26 @@ async function applyRpc(request: RpcRequest): Promise<PublicList> {
     if (!list) throw new Error('List not found');
     return list;
   }
+  const mutationId = mutationKey(request.token, payload);
+  if (mutationId && alreadyApplied(mutationId)) {
+    const list = await getHostListByToken(request.token);
+    if (!list) throw new Error('List not found');
+    return list;
+  }
+  try {
+    const list = await applyMutation(request, payload);
+    if (mutationId) rememberMutation(mutationId);
+    return list;
+  } catch (error) {
+    if (mutationId) appliedMutations.delete(mutationId);
+    throw error;
+  }
+}
+
+async function applyMutation(
+  request: RpcRequest,
+  payload: Record<string, unknown>,
+): Promise<PublicList> {
   if (request.method === 'updateList') {
     return updateHostListByToken(request.token, {
       name: typeof payload.name === 'string' ? payload.name : undefined,
@@ -211,6 +239,28 @@ async function applyRpc(request: RpcRequest): Promise<PublicList> {
   throw new Error('Unknown request');
 }
 
+function mutationKey(token: string, payload: Record<string, unknown>) {
+  return typeof payload.idempotencyKey === 'string' && payload.idempotencyKey.trim()
+    ? `${token}:${payload.idempotencyKey.trim()}`
+    : null;
+}
+
+function alreadyApplied(key: string) {
+  pruneMutations();
+  return appliedMutations.has(key);
+}
+
+function rememberMutation(key: string) {
+  appliedMutations.set(key, Date.now());
+}
+
+function pruneMutations() {
+  const cutoff = Date.now() - MUTATION_TTL_MS;
+  for (const [key, at] of appliedMutations) {
+    if (at < cutoff) appliedMutations.delete(key);
+  }
+}
+
 function itemValues(payload: Record<string, unknown>): ItemValues {
   const name = typeof payload.name === 'string' ? payload.name : '';
   if (!name.trim()) {
@@ -221,8 +271,7 @@ function itemValues(payload: Record<string, unknown>): ItemValues {
     description: typeof payload.description === 'string' ? payload.description : '',
     amount: typeof payload.amount === 'string' ? payload.amount : '',
     price: Number(payload.price ?? 0) || 0,
-    grocery_type_code:
-      typeof payload.grocery_type_code === 'string' ? payload.grocery_type_code : null,
+    grocery_type_code: groceryTypeCode(payload.grocery_type_code),
     checked: typeof payload.checked === 'boolean' ? payload.checked : undefined,
   };
 }
@@ -234,7 +283,7 @@ function itemPatch(payload: Record<string, unknown>): Partial<ItemValues> {
   if (typeof payload.amount === 'string') patch.amount = payload.amount;
   if (payload.price !== undefined) patch.price = Number(payload.price) || 0;
   if (payload.grocery_type_code === null || typeof payload.grocery_type_code === 'string') {
-    patch.grocery_type_code = payload.grocery_type_code;
+    patch.grocery_type_code = groceryTypeCode(payload.grocery_type_code);
   }
   if (typeof payload.checked === 'boolean') patch.checked = payload.checked;
   return patch;
@@ -259,8 +308,16 @@ export function hostPresenceFor(token?: string) {
   return presenceByToken.get(token) ?? [];
 }
 
+function groceryTypeCode(value: unknown): string | null {
+  if (value == null || value === '') return null;
+  if (typeof value !== 'string' || !isGroceryTypeCode(value)) {
+    throw new Error('Unknown grocery type');
+  }
+  return value;
+}
+
 export function hostSelfId() {
-  return loadHostState().then((state) => state.ownerId);
+  return Promise.resolve(HOST_PRESENCE_ID);
 }
 
 export function hostRelayConnected() {

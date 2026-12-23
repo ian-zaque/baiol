@@ -38,4 +38,14 @@ describe('Join links (e2e)', () => {
       .expect(302)
       .expect('Location', '/join/tok-1');
   });
+
+  it('DELETE /shared/:token is forbidden for guests', () => {
+    return request(app.getHttpServer())
+      .delete('/shared/tok-1')
+      .expect(403)
+      .expect({
+        status: 'forbidden',
+        message: 'Only the host can delete this list.',
+      });
+  });
 });
